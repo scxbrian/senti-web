@@ -61,6 +61,8 @@ export async function request(path, { method = "GET", query, body, signal, timeo
     else signal.addEventListener("abort", onCallerAbort, { once: true });
   }
 
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+
   let response;
   try {
     response = await fetch(url, {
@@ -68,12 +70,12 @@ export async function request(path, { method = "GET", query, body, signal, timeo
       credentials: "include", // send the session cookie
       headers: {
         Accept: "application/json",
-        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(body !== undefined && !isForm && { "Content-Type": "application/json" }),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal: controller.signal,
     });
-  } catch (err) {
+  } catch (err)  {
     if (signal?.aborted) throw err; // the caller navigated away; not a failure
     if (err?.name === "TimeoutError") {
       throw new ApiError("The server took too long to respond.", { code: "timeout" });
@@ -119,6 +121,7 @@ export async function request(path, { method = "GET", query, body, signal, timeo
 export const api = {
   get: (path, options) => request(path, { ...options, method: "GET" }),
   post: (path, body, options) => request(path, { ...options, method: "POST", body }),
+  upload: (path, formData, options) => request(path, { ...options, method: "POST", body: formData, timeoutMs: 30000 }),
   put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
   patch: (path, body, options) => request(path, { ...options, method: "PATCH", body }),
   delete: (path, options) => request(path, { ...options, method: "DELETE" }),

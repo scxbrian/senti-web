@@ -167,12 +167,33 @@ export function render(outlet) {
     }
   });
 
-  pdfForm.addEventListener("submit", (e) => {
+  pdfForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const file = fileInput.files?.[0];
     if (!file) return;
-    showToast(`"${file.name}" saved for statement import.`);
-    finishOnboarding(user);
+
+    const uploadBtn = outlet.querySelector("#upload-pdf-btn");
+    const password = pdfForm.elements.pdf_password?.value || "";
+    const fd = new FormData();
+    fd.append("file", file);
+    if (password) fd.append("password", password);
+
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = "Importing statement…";
+    try {
+      const res = await api.upload("/import/statement", fd);
+      showToast(
+        `Imported ${res.imported} entries into ${res.account_name}` +
+          (res.duplicates_skipped ? ` (${res.duplicates_skipped} duplicates skipped)` : "") +
+          ".",
+      );
+      finishOnboarding(user);
+    } catch (err) {
+      showToast(err?.message || "Could not parse PDF statement.");
+    } finally {
+      uploadBtn.disabled = false;
+      uploadBtn.textContent = "Queue Statement Import";
+    }
   });
 
   seedWalletsBtn.addEventListener("click", async () => {
