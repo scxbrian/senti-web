@@ -1,6 +1,7 @@
 import { $ } from "./lib/dom.js";
 import { initTheme } from "./components/theme.js";
 import { showToast } from "./components/toast.js";
+import { openEntrySheet } from "./components/entry-sheet.js";
 import { mocksEnabled } from "./api/client.js";
 import { fetchSession, signOut } from "./api/auth.js";
 import { checkConnection } from "./api/health.js";
@@ -33,7 +34,7 @@ async function onSignOut() {
   try {
     await signOut();
   } catch (err) {
-    showToast(err.message); // still signed in: say why, do not pretend
+    showToast(err.message);
     return;
   }
   setState({ user: null });
@@ -49,20 +50,20 @@ async function boot() {
   initTheme($("#theme-toggle"));
   bindConnectionStatus();
 
-  // A session that ended (expired, revoked, signed out elsewhere) sends you to the sign-in screen.
   window.addEventListener("api:unauthorized", () => setState({ user: null }));
   const paintAuth = ({ user }) => {
     document.body.dataset.auth = user ? "in" : "out";
   };
   subscribe(paintAuth);
 
-  // Ask who is signed in BEFORE the first screen, so nobody sees a flash of the wrong one.
   setState({ user: await fetchSession() });
   paintAuth(getState());
 
   const signOutButton = $("#sign-out");
   signOutButton.addEventListener("click", onSignOut);
-  signOutButton.hidden = mocksEnabled(); // mock mode has no real session to end
+  signOutButton.hidden = mocksEnabled();
+
+  $("#add-btn")?.addEventListener("click", () => openEntrySheet());
 
   startRouter({
     outlet: $("#view"),

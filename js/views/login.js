@@ -230,6 +230,13 @@ export function render(outlet) {
         mode === "signup"
           ? await signUp(email, displayName, password)
           : await signIn(email, password);
+      if (mode === "signup" && user?.id) {
+        try {
+          localStorage.setItem(`onboarding_pending:${user.id}`, "1");
+        } catch {
+          /* ignore storage restrictions */
+        }
+      }
       setState({ user });
     } catch (err) {
       errorEl.textContent = failureMessage(err);

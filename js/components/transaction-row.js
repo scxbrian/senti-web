@@ -3,9 +3,6 @@ import { formatKES } from "../lib/money.js";
 import { formatDay } from "../lib/dates.js";
 import { icon } from "./icon.js";
 
-/* sign: income adds to net worth, expense subtracts, a transfer is neutral. An unknown kind
-   from a newer backend gets the neutral treatment rather than being shown as spending, so a
-   surprise never misreports money. */
 const KINDS = {
   income: { glyph: "income", sign: 1 },
   expense: { glyph: "expense", sign: -1 },
@@ -28,7 +25,7 @@ export function transactionRow(tx) {
   const feeNote = tx.fee_minor ? ` · incl. ${formatKES(tx.fee_minor)} fee` : "";
 
   return html`
-    <li class="row">
+    <li class="row row--interactive" data-tx-id="${tx.id}" tabindex="0" role="button">
       <span class="tile">${icon(kind.glyph)}</span>
       <div class="row-main">
         <span class="row-title">${tx.title}</span>

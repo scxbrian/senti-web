@@ -7,6 +7,8 @@ import { icon } from "../components/icon.js";
 import { statCard } from "../components/stat-card.js";
 import { transactionRow } from "../components/transaction-row.js";
 import { notice } from "../components/notice.js";
+import { openEntrySheet } from "../components/entry-sheet.js";
+import { openTxDetailSheet } from "../components/tx-detail-sheet.js";
 
 const ACCOUNT_ICONS = { mpesa: "phone", bank: "bank", cash: "cash", savings: "wallet" };
 
@@ -24,12 +26,29 @@ export async function render(outlet, { signal }) {
       }),
     ]);
   } catch (err) {
-    if (isAbort(err)) return; // navigated away; the router handles it
-    throw err;                // anything else becomes an error notice
+    if (isAbort(err)) return;
+    throw err;
   }
   if (signal.aborted) return;
 
   setHTML(outlet, page(data, reconcileData));
+
+  const reload = () => render(outlet, { signal });
+  const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
+
+  outlet.querySelector('[data-qa="add"]')?.addEventListener("click", () => {
+    openEntrySheet({ defaultKind: "expense", onSaved: reload });
+  });
+  outlet.querySelector('[data-qa="transfer"]')?.addEventListener("click", () => {
+    openEntrySheet({ defaultKind: "transfer", onSaved: reload });
+  });
+
+  outlet.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-tx-id]");
+    if (!row) return;
+    const tx = txMap.get(row.dataset.txId);
+    if (tx) openTxDetailSheet(tx, { onUpdated: reload });
+  });
 }
 
 function skeleton() {
@@ -89,23 +108,22 @@ function page(d, reconcileData) {
 }
 
 function quickActions() {
-  // Add, Transfer and Paste SMS need the entry sheet, which arrives in the next batch.
   return html`
     <section class="card" aria-labelledby="qa-title">
       <div class="card-head"><h2 id="qa-title" class="card-title">Quick actions</h2></div>
       <div class="actions">
-        <button type="button" class="action" disabled>
+        <button type="button" class="action" data-qa="add">
           <span class="tile">${icon("plus")}</span><span>Add</span>
         </button>
         <a class="action" href="#scan">
           <span class="tile">${icon("camera")}</span><span>Scan</span>
         </a>
-        <button type="button" class="action" disabled>
+        <button type="button" class="action" data-qa="transfer">
           <span class="tile">${icon("transfer")}</span><span>Transfer</span>
         </button>
-        <button type="button" class="action" disabled>
-          <span class="tile">${icon("message")}</span><span>Paste SMS</span>
-        </button>
+        <a class="action" href="#onboarding">
+          <span class="tile">${icon("message")}</span><span>Sync Setup</span>
+        </a>
       </div>
     </section>
   `;
@@ -113,7 +131,7 @@ function quickActions() {
 
 function accountsCard(accounts) {
   if (accounts.length === 0) {
-        return notice({ title: "No accounts yet", body: "Accounts appear here as your transactions come in." });
+    return notice({ title: "No accounts yet", body: "Accounts appear here as your transactions come in." });
   }
   return html`
     <section class="card" aria-labelledby="acc-title">

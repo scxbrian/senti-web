@@ -4,6 +4,7 @@ import { html, setHTML } from "../lib/dom.js";
 import { formatDayLong } from "../lib/dates.js";
 import { errorNotice, notice } from "../components/notice.js";
 import { transactionRow } from "../components/transaction-row.js";
+import { openTxDetailSheet } from "../components/tx-detail-sheet.js";
 
 export const PAGE_SIZE = 50;
 export const KINDS = [
@@ -13,7 +14,6 @@ export const KINDS = [
   ["transfer", "Transfers"],
 ];
 
-// The query string for one page. "All" and blank search are simply left out.
 export function buildQuery({ month, kind, q, offset }) {
   const query = { month, limit: PAGE_SIZE, offset };
   if (kind && kind !== "all") query.kind = kind;
@@ -21,7 +21,6 @@ export function buildQuery({ month, kind, q, offset }) {
   return query;
 }
 
-// Rows arrive newest first, so consecutive rows with the same day belong under one heading.
 export function groupByDay(rows) {
   const groups = [];
   for (const row of rows) {
@@ -66,7 +65,7 @@ export function render(outlet, { signal }) {
   const filters = { kind: "all", q: "" };
   let rows = [];
   let total = 0;
-  let current = null; // the in-flight request, so a newer search cancels an older one
+  let current = null;
   let timer = null;
 
   function paint() {
@@ -111,6 +110,13 @@ export function render(outlet, { signal }) {
     }
   }
 
+  listEl.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-tx-id]");
+    if (!row) return;
+    const tx = rows.find((item) => String(item.id) === row.dataset.txId);
+    if (tx) openTxDetailSheet(tx, { onUpdated: () => load(true) });
+  });
+
   chips.forEach((chip) =>
     chip.addEventListener("click", () => {
       filters.kind = chip.dataset.kind;
@@ -123,7 +129,7 @@ export function render(outlet, { signal }) {
     timer = setTimeout(() => {
       filters.q = searchEl.value;
       load(true);
-    }, 300); // wait for a pause in typing instead of asking the server on every key
+    }, 300);
   });
   moreEl.addEventListener("click", () => load(false));
 
