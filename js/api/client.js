@@ -85,7 +85,7 @@ export async function request(path, { method = "GET", query, body, signal, timeo
   }
 
   // A wrong password is also a 401, but that is an answer to a question, not a lost session.
-  if (response.status === 401 && path !== "/auth/login") {
+  if (response.status === 401 && path !== "/auth/login" && path !== "/auth/register") {
     window.dispatchEvent(new CustomEvent("api:unauthorized"));
   }
   if (response.status === 204) return null;
@@ -120,5 +120,6 @@ export const api = {
   get: (path, options) => request(path, { ...options, method: "GET" }),
   post: (path, body, options) => request(path, { ...options, method: "POST", body }),
   put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
+  patch: (path, body, options) => request(path, { ...options, method: "PATCH", body }),
   delete: (path, options) => request(path, { ...options, method: "DELETE" }),
 };

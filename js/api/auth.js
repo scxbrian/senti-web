@@ -10,6 +10,10 @@ export async function fetchSession() {
   }
 }
 
-export const signIn = (email, password) => api.post("/auth/login", { email, password }).then((r) => r.user);
+export const signIn = (email, password) =>
+  api.post("/auth/login", { email, password }).then((r) => r.user);
+
+export const signUp = (email, displayName, password) =>
+  api.post("/auth/register", { email, display_name: displayName, password }).then((r) => r.user);
 
 export const signOut = () => api.post("/auth/logout");

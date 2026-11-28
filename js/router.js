@@ -68,8 +68,9 @@ export function startRouter({ outlet, titleEl, announcer, controlsEl, table = ro
     const { signal } = controller;
 
     markActive(name);
+    const appName = window.FINANCE_CONFIG?.appName || "Senti";
     titleEl.textContent = route.title;
-    document.title = `${route.title} · Senti`;
+    document.title = `${route.title} · ${appName}`;
     if (route.months) teardownMonths = mountMonthNav(controlsEl);
     outlet.setAttribute("aria-busy", "true");
 

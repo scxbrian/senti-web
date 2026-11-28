@@ -40,6 +40,12 @@ async function onSignOut() {
 }
 
 async function boot() {
+  const appName = window.FINANCE_CONFIG?.appName || "Senti";
+  const brandEl = document.querySelector(".brand-name");
+  if (brandEl) brandEl.textContent = appName;
+  const topLogo = document.querySelector(".topbar-logo");
+  if (topLogo) topLogo.alt = appName;
+
   initTheme($("#theme-toggle"));
   bindConnectionStatus();
 

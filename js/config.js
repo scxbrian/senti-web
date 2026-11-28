@@ -1,6 +1,10 @@
-/* The only file you edit to point the app at a backend.
+/* The only file you edit to point the app at a backend or update the brand name.
    Nothing here is secret: everything in a static site is public. */
 window.FINANCE_CONFIG = {
+  // Single place to rename the app across titles, hero banners, and navigation.
+  appName: "Senti",
+  appTagline: "Personal finance built for Kenya.",
+
   // "same-origin": the page's own host forwards /api to the server (see vercel.json). This is
   // the normal, deployed setup. Or a full address such as "http://127.0.0.1:8001" for
   // local development against a tunnelled backend.
