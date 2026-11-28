@@ -1052,3 +1052,48 @@ body[data-view="onboarding"] .workspace {
   border-radius: 16px;
   background: var(--surface-2);
 }
+
+/* ---------- Insights & Scores bars ---------- */
+
+.insight-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.insight-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.insight-bar-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.insight-track {
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.insight-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.score-denom {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink-2);
+}
