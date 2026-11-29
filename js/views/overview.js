@@ -1,7 +1,7 @@
 import { api, isAbort } from "../api/client.js";
 import { getState } from "../state.js";
-import { html, setHTML } from "../lib/dom.js";
-import { formatKES } from "../lib/money.js";
+import { $, html, setHTML } from "../lib/dom.js";
+import { formatKES, parseKES } from "../lib/money.js";
 import { formatMonth, formatRange } from "../lib/dates.js";
 import { icon } from "../components/icon.js";
 import { statCard } from "../components/stat-card.js";
@@ -9,6 +9,7 @@ import { transactionRow } from "../components/transaction-row.js";
 import { notice } from "../components/notice.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { openTxDetailSheet } from "../components/tx-detail-sheet.js";
+import { showToast } from "../components/toast.js";
 
 const ACCOUNT_ICONS = { mpesa: "phone", bank: "bank", cash: "cash", savings: "wallet" };
 
@@ -35,6 +36,7 @@ export async function render(outlet, { signal }) {
 
   const reload = () => render(outlet, { signal });
   const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
+  const acctMap = new Map((data.accounts || []).map((a) => [String(a.id), a]));
 
   outlet.querySelector('[data-qa="add"]')?.addEventListener("click", () => {
     openEntrySheet({ defaultKind: "expense", onSaved: reload });
@@ -44,10 +46,87 @@ export async function render(outlet, { signal }) {
   });
 
   outlet.addEventListener("click", (event) => {
+    const acctRow = event.target.closest("[data-account-id]");
+    if (acctRow) {
+      const acct = acctMap.get(acctRow.dataset.accountId);
+      if (acct) openAnchorSheet(acct, { onSaved: reload });
+      return;
+    }
+
     const row = event.target.closest("[data-tx-id]");
     if (!row) return;
     const tx = txMap.get(row.dataset.txId);
     if (tx) openTxDetailSheet(tx, { onUpdated: reload });
+  });
+}
+
+function openAnchorSheet(acct, { onSaved } = {}) {
+  const sheet = $("#sheet");
+  if (!sheet) return;
+
+  const currentMajor = (Number(acct.balance_minor || 0) / 100).toFixed(2);
+  setHTML(
+    sheet,
+    html`
+      <div class="sheet-body stack">
+        <div class="sheet-head">
+          <h2 class="sheet-title">Set ${acct.name} balance</h2>
+          <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+        <p class="eyebrow">
+          Current ledger balance is ${formatKES(acct.balance_minor)}. Enter your actual current balance to anchor it.
+        </p>
+        <form id="anchor-form" class="stack" novalidate>
+          <label class="field">
+            <span>Actual balance (KES)</span>
+            <input class="input" name="balance" inputmode="decimal" value="${currentMajor}" required>
+          </label>
+          <p id="anchor-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" id="anchor-submit" class="btn btn-primary btn-block">Update balance</button>
+        </form>
+      </div>
+    `,
+  );
+
+  if (typeof sheet.showModal === "function" && !sheet.open) sheet.showModal();
+  else sheet.setAttribute("open", "");
+
+  const close = () => {
+    if (typeof sheet.close === "function" && sheet.open) sheet.close();
+    else sheet.removeAttribute("open");
+  };
+  sheet.querySelector("#sheet-close")?.addEventListener("click", close);
+
+  const form = sheet.querySelector("#anchor-form");
+  const errEl = sheet.querySelector("#anchor-error");
+  const submitBtn = sheet.querySelector("#anchor-submit");
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const raw = form.elements.balance.value.trim();
+    const minor = raw === "0" || raw === "0.00" ? 0 : parseKES(raw);
+    if (minor === null || Number.isNaN(minor)) {
+      errEl.textContent = "Enter a valid balance in KES.";
+      errEl.hidden = false;
+      return;
+    }
+
+    errEl.hidden = true;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Updating…";
+
+    try {
+      await api.post(`/accounts/${acct.id}/balance`, { balance_minor: minor });
+      close();
+      showToast(`${acct.name} balance anchored.`);
+      if (typeof onSaved === "function") onSaved();
+    } catch (err) {
+      errEl.textContent = err?.message || "Could not update balance.";
+      errEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Update balance";
+    }
   });
 }
 
@@ -65,6 +144,7 @@ function page(d, reconcileData) {
   const basis = `vs ${formatRange(d.previous_period.from, d.previous_period.to)}`;
   const { summary } = d;
   const previous = summary.previous;
+  const liquidAccounts = (d.accounts || []).filter((a) => a.type !== "savings");
 
   return html`
     <div class="stack">
@@ -77,7 +157,7 @@ function page(d, reconcileData) {
           <div class="stat-head"><span class="tile">${icon("wallet")}</span><span>Total balance</span></div>
           <div class="stat-value stat-value--hero num">${formatKES(d.total_balance_minor, { cents: false })}</div>
           <div class="stat-foot">
-            <span>Across ${d.accounts.length} ${d.accounts.length === 1 ? "account" : "accounts"}</span>
+            <span>Across ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "account" : "accounts"}</span>
           </div>
         </div>
       </section>
@@ -135,11 +215,14 @@ function accountsCard(accounts) {
   }
   return html`
     <section class="card" aria-labelledby="acc-title">
-      <div class="card-head"><h2 id="acc-title" class="card-title">Accounts</h2></div>
+      <div class="card-head">
+        <h2 id="acc-title" class="card-title">Accounts</h2>
+        <span class="eyebrow">Tap to set balance</span>
+      </div>
       <ul class="rows">
         ${accounts.map(
           (a) => html`
-            <li class="row">
+            <li class="row row--interactive" data-account-id="${a.id}" role="button" tabindex="0">
               <span class="tile">${icon(ACCOUNT_ICONS[a.type] ?? "wallet")}</span>
               <div class="row-main"><span class="row-title">${a.name}</span></div>
               <span class="amount num" data-tone="${a.balance_minor < 0 ? "neg" : ""}">${formatKES(a.balance_minor)}</span>
@@ -150,7 +233,6 @@ function accountsCard(accounts) {
     </section>
   `;
 }
-
 function recentCard(transactions) {
   return html`
     <section class="card" aria-labelledby="recent-title">
