@@ -1267,4 +1267,116 @@ body[data-view="onboarding"] .workspace {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-2);
   }
+}/* ---------- Welcome screen: full-bleed layout and a larger card fan ---------- */
+
+.welcome-screen {
+  --mint: #d6f0e8;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  background: linear-gradient(180deg, var(--mint) 0%, var(--bg) 62%);
+}
+
+:root[data-theme="dark"] .welcome-screen {
+  --mint: #12332c;
+}
+
+/* The white floating card becomes the screen itself. */
+.welcome-card {
+  max-width: 26rem;
+  min-height: 100dvh;
+  padding:
+    calc(var(--s-5) + env(safe-area-inset-top, 0px)) var(--s-5)
+    calc(var(--s-6) + env(safe-area-inset-bottom, 0px));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---- bigger fan: navy at the back left, orange at the right, green in front ---- */
+
+.cascade-stage {
+  height: clamp(17rem, 40dvh, 20rem);
+  margin: var(--s-2) 0 var(--s-3);
+}
+
+.cascade-card {
+  width: 72%;
+  height: 10.5rem;
+  padding: 18px 20px;
+  border-radius: 22px;
+}
+
+.cascade-card--1 {
+  top: 0;
+  left: 0;
+  transform: translate3d(-18px, 24px, 0) rotate(-16deg) scale(0.95);
+}
+
+.cascade-card--2 {
+  top: 3.5rem;
+  left: auto;
+  right: 0;
+  transform: translate3d(0, 28px, 0) rotate(8deg) scale(0.95);
+}
+
+.cascade-card--3 {
+  top: 7rem;
+  left: 6%;
+  transform: translate3d(18px, 32px, 0) rotate(-4deg) scale(0.95);
+}
+
+.cascade-stage.is-entered .cascade-card--1 {
+  transform: translate3d(0, 0, 0) rotate(-14deg) scale(1);
+}
+
+.cascade-stage.is-entered .cascade-card--2 {
+  transform: translate3d(0, 0, 0) rotate(8deg) scale(1);
+}
+
+.cascade-stage.is-entered .cascade-card--3 {
+  transform: translate3d(0, 0, 0) rotate(-4deg) scale(1);
+}
+
+/* ---- headline and buttons ---- */
+
+.welcome-copy {
+  flex: 1; /* pushes the buttons to the bottom of the screen */
+}
+
+.welcome-title {
+  font-size: clamp(1.9rem, 8.5vw, 2.4rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.welcome-subtitle {
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.oauth-pill,
+.email-pill {
+  height: 52px;
+}
+
+/* "Use email" is the main action, so it gets the dark pill. */
+.email-pill {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cascade-stage .cascade-card--1 {
+    transform: translate3d(0, 0, 0) rotate(-14deg);
+  }
+
+  .cascade-stage .cascade-card--2 {
+    transform: translate3d(0, 0, 0) rotate(8deg);
+  }
+
+  .cascade-stage .cascade-card--3 {
+    transform: translate3d(0, 0, 0) rotate(-4deg);
+  }
 }
