@@ -26,6 +26,7 @@ function triggerOAuth(provider) {
 export function render(outlet) {
   const brand = appName();
   let mode = "signin"; // "signin" | "signup"
+  let emailExpanded = false;
 
   setHTML(
     outlet,
@@ -40,18 +41,38 @@ export function render(outlet) {
             <span class="welcome-tag">KES · Nairobi</span>
           </div>
 
-          <div class="fan-stage" aria-hidden="true">
-            <div class="fan-card fan-card--back">
-              <span class="fan-card-label">Ziidi MMF</span>
-              <strong class="fan-card-value">Savings</strong>
+          <div class="cascade-stage" aria-hidden="true">
+            <div class="cascade-card cascade-card--1">
+              <div class="cascade-card-top">
+                <span>Ziidi MMF</span>
+                <span class="cascade-badge">Savings</span>
+              </div>
+              <div class="cascade-card-bottom">
+                <span>KES</span>
+                <span>MMF Yield</span>
+              </div>
             </div>
-            <div class="fan-card fan-card--mid">
-              <span class="fan-card-label">Bank &amp; Cash</span>
-              <strong class="fan-card-value">Liquid</strong>
+
+            <div class="cascade-card cascade-card--2">
+              <div class="cascade-card-top">
+                <span>Bank &amp; Cash</span>
+                <span class="cascade-badge">Liquid</span>
+              </div>
+              <div class="cascade-card-bottom">
+                <span>KES</span>
+                <span>Everyday</span>
+              </div>
             </div>
-            <div class="fan-card fan-card--front">
-              <span class="fan-card-label">M-Pesa Primary</span>
-              <strong class="fan-card-value">Double-Entry Ledger</strong>
+
+            <div class="cascade-card cascade-card--3">
+              <div class="cascade-card-top">
+                <span>M-Pesa Primary</span>
+                <span class="cascade-badge">Active</span>
+              </div>
+              <div class="cascade-card-bottom">
+                <span>KES</span>
+                <span>Double-Entry</span>
+              </div>
             </div>
           </div>
 
@@ -73,61 +94,66 @@ export function render(outlet) {
             </button>
           </div>
 
-          <div class="auth-divider"><span>or use email</span></div>
+          <button type="button" id="use-email-pill" class="email-pill" aria-expanded="false" aria-controls="email-drawer">
+            Use email
+          </button>
 
-          <form id="auth-form" class="stack" novalidate>
-            <label id="name-field" class="field" hidden>
-              <span>Your name</span>
-              <div class="input-wrap">
-                <input class="input" name="display_name" type="text" autocomplete="name"
-                       placeholder="Brian Kennedy" maxlength="120">
-              </div>
-            </label>
+          <p id="auth-error" class="form-error" role="alert" hidden></p>
 
-            <label class="field">
-              <span>Email</span>
-              <div class="input-wrap">
-                <input class="input" name="email" type="email" autocomplete="username" inputmode="email"
-                       autocapitalize="none" spellcheck="false" placeholder="you@example.com" required>
-              </div>
-            </label>
+          <div id="email-drawer" class="email-drawer" hidden>
+            <form id="auth-form" class="stack" novalidate>
+              <label id="name-field" class="field" hidden>
+                <span>Your name</span>
+                <div class="input-wrap">
+                  <input class="input" name="display_name" type="text" autocomplete="name"
+                         placeholder="Brian Kennedy" maxlength="120">
+                </div>
+              </label>
 
-            <label class="field">
-              <span>Password</span>
-              <div class="input-wrap input-wrap--password">
-                <input class="input" name="password" type="password" autocomplete="current-password"
-                       placeholder="••••••••••••" required>
-                <button type="button" id="toggle-password" class="input-eye" aria-label="Show password">
-                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                </button>
-              </div>
-              <span id="password-hint" class="field-hint" hidden>Use at least 12 characters—a short passphrase works best.</span>
-            </label>
+              <label class="field">
+                <span>Email</span>
+                <div class="input-wrap">
+                  <input class="input" name="email" type="email" autocomplete="username" inputmode="email"
+                         autocapitalize="none" spellcheck="false" placeholder="you@example.com" required>
+                </div>
+              </label>
 
-            <p id="auth-error" class="form-error" role="alert" hidden></p>
+              <label class="field">
+                <span>Password</span>
+                <div class="input-wrap input-wrap--password">
+                  <input class="input" name="password" type="password" autocomplete="current-password"
+                         placeholder="••••••••••••" required>
+                  <button type="button" id="toggle-password" class="input-eye" aria-label="Show password">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <span id="password-hint" class="field-hint" hidden>Use at least 12 characters—a short passphrase works best.</span>
+              </label>
 
-            <button type="submit" id="auth-submit" class="btn btn-primary btn-block">Sign in</button>
-          </form>
+              <button type="submit" id="auth-submit" class="btn btn-primary btn-block">Sign in</button>
+            </form>
 
-          <div class="auth-switch">
-            <span id="auth-switch-text">New to ${brand}?</span>
-            <button type="button" id="auth-switch-btn" class="auth-switch-btn">Create an account</button>
+            <div class="auth-switch">
+              <span id="auth-switch-text">New to ${brand}?</span>
+              <button type="button" id="auth-switch-btn" class="auth-switch-btn">Create an account</button>
+            </div>
           </div>
         </div>
       </div>
     `,
   );
 
-  // Trigger staggered card entrance right after mount
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      outlet.querySelector(".fan-stage")?.classList.add("is-entered");
+      outlet.querySelector(".cascade-stage")?.classList.add("is-entered");
     });
   });
 
+  const useEmailPill = outlet.querySelector("#use-email-pill");
+  const emailDrawer = outlet.querySelector("#email-drawer");
   const form = outlet.querySelector("#auth-form");
   const titleEl = outlet.querySelector("#auth-title");
   const subtitleEl = outlet.querySelector("#auth-subtitle");
@@ -139,6 +165,16 @@ export function render(outlet) {
   const switchBtn = outlet.querySelector("#auth-switch-btn");
   const passwordInput = form.elements.password;
   const togglePwdBtn = outlet.querySelector("#toggle-password");
+
+  useEmailPill.addEventListener("click", () => {
+    emailExpanded = !emailExpanded;
+    emailDrawer.hidden = !emailExpanded;
+    useEmailPill.setAttribute("aria-expanded", String(emailExpanded));
+    useEmailPill.textContent = emailExpanded ? "Hide email form" : "Use email";
+    if (emailExpanded) {
+      form.elements.email.focus();
+    }
+  });
 
   for (const [id, provider] of [
     ["#oauth-google", "google"],

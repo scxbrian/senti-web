@@ -485,85 +485,103 @@ body[data-auth="out"] .content {
   font-weight: 700;
 }
 
-.fan-stage {
+/* Cascading full-card stack matching the reference silhouette & entrance motion */
+.cascade-stage {
   position: relative;
-  height: 156px;
+  height: 12.25rem;
   margin: var(--s-1) 0;
 }
 
-.fan-card {
+.cascade-card {
   position: absolute;
-  left: 50%;
-  width: 88%;
+  width: 66%;
+  height: 7.75rem;
   padding: 14px 16px;
   border-radius: 18px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
-  border: 1px solid rgb(16 32 24 / 0.08);
-  box-shadow: 0 10px 24px rgb(16 32 24 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  box-shadow: 0 14px 28px rgb(16 32 24 / 0.14);
   opacity: 0;
-  transform: translate3d(-50%, 22px, 0) scale(0.96);
   transition:
-    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 360ms ease;
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 380ms ease;
 }
 
-.fan-card-label {
-  font-size: var(--fs-sm);
+.cascade-card-top,
+.cascade-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
-.fan-card-value {
+.cascade-card-top > span:first-child {
   font-size: var(--fs-sm);
   font-weight: 800;
 }
 
-.fan-card--back {
-  top: 4px;
+.cascade-badge {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.22);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.cascade-card--1 {
+  top: 0;
+  left: 3%;
   z-index: 1;
-  background: #f1f5f9;
-  color: #0f172a;
+  background: linear-gradient(145deg, #223254, #152038);
+  color: #ffffff;
+  transform: translate3d(-18px, 24px, 0) rotate(-14deg) scale(0.95);
   transition-delay: 40ms;
 }
 
-.fan-card--mid {
-  top: 46px;
+.cascade-card--2 {
+  top: 1.5rem;
+  left: 19%;
   z-index: 2;
-  background: #ecfdf5;
-  color: #064e3b;
-  transition-delay: 110ms;
-}
-
-.fan-card--front {
-  top: 88px;
-  z-index: 3;
-  background: #10b981;
+  background: linear-gradient(145deg, #f3a43b, #e0821d);
   color: #ffffff;
-  transition-delay: 180ms;
+  transform: translate3d(0, 28px, 0) rotate(-5deg) scale(0.95);
+  transition-delay: 120ms;
 }
 
-.fan-stage.is-entered .fan-card--back {
-  opacity: 1;
-  transform: translate3d(-50%, 0, 0) rotate(-1.5deg);
+.cascade-card--3 {
+  top: 3.1rem;
+  left: 34%;
+  z-index: 3;
+  background: linear-gradient(145deg, #1cc88a, #0e9f6e);
+  color: #ffffff;
+  transform: translate3d(18px, 32px, 0) rotate(5deg) scale(0.95);
+  transition-delay: 200ms;
 }
 
-.fan-stage.is-entered .fan-card--mid {
+.cascade-stage.is-entered .cascade-card--1 {
   opacity: 1;
-  transform: translate3d(-50%, 0, 0) rotate(1deg);
+  transform: translate3d(0, 0, 0) rotate(-9deg) scale(1);
 }
 
-.fan-stage.is-entered .fan-card--front {
+.cascade-stage.is-entered .cascade-card--2 {
   opacity: 1;
-  transform: translate3d(-50%, 0, 0) rotate(0deg);
+  transform: translate3d(0, 0, 0) rotate(-2deg) scale(1);
+}
+
+.cascade-stage.is-entered .cascade-card--3 {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(4deg) scale(1);
 }
 
 .welcome-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.625rem;
   font-weight: 800;
-  line-height: 1.18;
-  letter-spacing: -0.02em;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
   color: var(--ink, #102018);
 }
 
@@ -585,7 +603,7 @@ body[data-auth="out"] .content {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 42px;
+  height: 44px;
   padding: 0 14px;
   border-radius: var(--r-pill);
   border: 1px solid rgb(16 32 24 / 0.14);
@@ -612,21 +630,27 @@ body[data-auth="out"] .content {
   line-height: 1;
 }
 
-.auth-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--ink-3);
+.email-pill {
+  width: 100%;
+  height: 42px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease;
 }
 
-.auth-divider::before,
-.auth-divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
+.email-pill:active {
+  transform: scale(0.98);
+}
+
+.email-drawer {
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line);
 }
 
 .auth-switch {
@@ -634,31 +658,39 @@ body[data-auth="out"] .content {
   align-items: center;
   justify-content: center;
   gap: var(--s-2);
-  padding-top: var(--s-1);
-  color: var(--ink-2);
+  margin-top: var(--s-3);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .auth-switch-btn {
-  padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
+  padding: 0;
   font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fan-card,
-  .oauth-pill {
+  .cascade-card,
+  .oauth-pill,
+  .email-pill {
     transition: none !important;
   }
 
-  .fan-stage .fan-card {
+  .cascade-stage .cascade-card--1 {
     opacity: 1;
-    transform: translate3d(-50%, 0, 0);
+    transform: translate3d(0, 0, 0) rotate(-9deg);
+  }
+
+  .cascade-stage .cascade-card--2 {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+  }
+
+  .cascade-stage .cascade-card--3 {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(4deg);
   }
 }
 
