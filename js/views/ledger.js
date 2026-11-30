@@ -12,11 +12,14 @@ export const KINDS = [
   ["expense", "Spending"],
   ["income", "Income"],
   ["transfer", "Transfers"],
+  ["uncategorised", "Uncategorised"],
 ];
+
+const PHONE_IN_TEXT_RE = /(?:\+?254|0)[17]\d{8}/;
 
 export function buildQuery({ month, kind, q, offset }) {
   const query = { month, limit: PAGE_SIZE, offset };
-  if (kind && kind !== "all") query.kind = kind;
+  if (kind && kind !== "all" && kind !== "uncategorised") query.kind = kind;
   if (q && q.trim()) query.q = q.trim();
   return query;
 }
@@ -29,6 +32,10 @@ export function groupByDay(rows) {
     else groups.push({ day: row.occurred_on, rows: [row] });
   }
   return groups;
+}
+
+function isUncategorisedExpense(row) {
+  return row.kind === "expense" && (!row.category || row.category === "Uncategorised");
 }
 
 const shell = () => html`
@@ -49,6 +56,7 @@ const shell = () => html`
         )}
       </div>
     </div>
+    <div id="ledger-prompt" hidden></div>
     <div id="ledger-list" aria-busy="true"></div>
     <button type="button" id="ledger-more" class="btn btn-soft btn-block" hidden>Show more</button>
   </section>
@@ -57,6 +65,7 @@ const shell = () => html`
 export function render(outlet, { signal }) {
   setHTML(outlet, shell());
   const countEl = outlet.querySelector("#ledger-count");
+  const promptEl = outlet.querySelector("#ledger-prompt");
   const listEl = outlet.querySelector("#ledger-list");
   const moreEl = outlet.querySelector("#ledger-more");
   const searchEl = outlet.querySelector("#ledger-search");
@@ -69,15 +78,46 @@ export function render(outlet, { signal }) {
   let timer = null;
 
   function paint() {
-    countEl.textContent = `${total} ${total === 1 ? "entry" : "entries"}`;
-    if (rows.length === 0) {
+    const uncatRows = rows.filter(isUncategorisedExpense);
+    const phoneUncat = uncatRows.filter(
+      (r) => PHONE_IN_TEXT_RE.test(r.counterparty_ref || "") || PHONE_IN_TEXT_RE.test(r.title || ""),
+    );
+    const visibleRows = filters.kind === "uncategorised" ? uncatRows : rows;
+
+    countEl.textContent =
+      filters.kind === "uncategorised"
+        ? `${visibleRows.length} uncategorised`
+        : `${total} ${total === 1 ? "entry" : "entries"}`;
+
+    if (uncatRows.length > 0 && filters.kind !== "uncategorised") {
+      promptEl.hidden = false;
+      const sample = phoneUncat[0]?.title || uncatRows[0]?.title || "";
+      setHTML(
+        promptEl,
+        html`
+          <div class="notice" style="margin-bottom: 0.75rem;">
+            <strong>${uncatRows.length} ${uncatRows.length === 1 ? "payment needs" : "payments need"} a category</strong>
+            <p class="eyebrow">
+              ${phoneUncat.length > 0
+                ? `Includes ${phoneUncat.length} phone-number ${phoneUncat.length === 1 ? "transfer" : "transfers"} (e.g. ${sample}). Tap any row to categorize & auto-remember.`
+                : `Tap any uncategorised row (e.g. ${sample}) to assign a category once and remember it.`}
+            </p>
+          </div>
+        `,
+      );
+    } else {
+      promptEl.hidden = true;
+      promptEl.replaceChildren();
+    }
+
+    if (visibleRows.length === 0) {
       const filtered = filters.kind !== "all" || filters.q.trim();
       setHTML(listEl, notice({
         title: filtered ? "Nothing matches" : "Nothing recorded this month",
         body: filtered ? "Try a different search or filter." : "Transactions appear here as they are recorded.",
       }));
     } else {
-      setHTML(listEl, html`${groupByDay(rows).map((group) => html`
+      setHTML(listEl, html`${groupByDay(visibleRows).map((group) => html`
         <section class="day">
           <h3 class="day-title">${formatDayLong(group.day)}</h3>
           <ul class="rows">${group.rows.map(transactionRow)}</ul>
@@ -104,6 +144,7 @@ export function render(outlet, { signal }) {
     } catch (err) {
       if (isAbort(err)) return;
       countEl.textContent = "";
+      promptEl.hidden = true;
       moreEl.hidden = true;
       setHTML(listEl, errorNotice(err));
       listEl.removeAttribute("aria-busy");

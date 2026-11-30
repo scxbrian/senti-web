@@ -1,279 +1,191 @@
 import { $, html, setHTML } from "../lib/dom.js";
-import { parseKES } from "../lib/money.js";
-import { todayISO } from "../lib/dates.js";
+import { formatKES } from "../lib/money.js";
+import { formatDayLong } from "../lib/dates.js";
 import { api } from "../api/client.js";
 import { showToast } from "./toast.js";
 
-function nairobiTimestamp(dateISO) {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, "0");
-  const mm = String(now.getMinutes()).padStart(2, "0");
-  const ss = String(now.getSeconds()).padStart(2, "0");
-  return `${dateISO}T${hh}:${mm}:${ss}+03:00`;
+const PHONE_RE = /^(?:\+?254|0)[17]\d{8}$/;
+
+function extractRuleTarget(tx) {
+  const ref = (tx.counterparty_ref || "").trim();
+  if (ref) {
+    const digits = ref.replace(/[\s\-()]/g, "");
+    if (PHONE_RE.test(digits)) {
+      return { matchType: "counterparty_ref", matchValue: digits, label: digits, isPhone: true };
+    }
+    return { matchType: "counterparty_ref", matchValue: ref, label: `Account/Till ${ref}`, isPhone: false };
+  }
+
+  const rawName = (tx.counterparty_name || tx.title || "")
+    .replace(/^(?:Sent to|Received from)\s+/i, "")
+    .trim();
+  if (!rawName) return null;
+
+  const digits = rawName.replace(/[\s\-()]/g, "");
+  if (PHONE_RE.test(digits)) {
+    return { matchType: "counterparty_ref", matchValue: digits, label: digits, isPhone: true };
+  }
+
+  return { matchType: "merchant_key", matchValue: rawName, label: rawName, isPhone: false };
 }
 
-export async function openEntrySheet({ defaultKind = "expense", prefill = {}, onSaved } = {}) {
+export async function openTxDetailSheet(tx, { onUpdated } = {}) {
   const sheet = $("#sheet");
-  if (!sheet) return;
-
-  setHTML(
-    sheet,
-    html`
-      <div class="sheet-body">
-        <div class="sheet-head">
-          <h2 class="sheet-title">Record transaction</h2>
-          <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
-        </div>
-        <p class="eyebrow">Loading accounts…</p>
-      </div>
-    `,
-  );
-  if (typeof sheet.showModal === "function" && !sheet.open) sheet.showModal();
-  else sheet.setAttribute("open", "");
+  if (!sheet || !tx) return;
 
   const close = () => {
     if (typeof sheet.close === "function" && sheet.open) sheet.close();
     else sheet.removeAttribute("open");
   };
+
+  let categories = [];
+  if (tx.kind === "expense" || tx.kind === "income") {
+    try {
+      const res = await api.get("/accounts");
+      categories = (res.accounts || []).filter((a) => a.kind === tx.kind);
+    } catch {
+      categories = [];
+    }
+  }
+
+  const ruleTarget = tx.kind === "expense" ? extractRuleTarget(tx) : null;
+  const isUncategorised = !tx.category || tx.category === "Uncategorised";
+
+  setHTML(
+    sheet,
+    html`
+      <div class="sheet-body stack">
+        <div class="sheet-head">
+          <div>
+            <h2 class="sheet-title">${tx.title}</h2>
+            <p class="eyebrow">${formatDayLong(tx.occurred_on)} · ${tx.account?.name || ""}</p>
+          </div>
+          <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+
+        <div class="card">
+          <span class="eyebrow">Amount</span>
+          <div class="stat-value num">${formatKES(tx.amount_minor)}</div>
+          ${tx.fee_minor ? html`<p class="eyebrow">Includes ${formatKES(tx.fee_minor)} fee</p>` : ""}
+        </div>
+
+        ${isUncategorised && ruleTarget
+          ? html`
+              <div class="notice">
+                <strong>${ruleTarget.isPhone ? "Phone number payment" : "Needs category"}</strong>
+                <p class="eyebrow">
+                  ${ruleTarget.isPhone
+                    ? `Personal numbers (${ruleTarget.label}) aren't guessed automatically—pick a category below to remember it.`
+                    : `Choose a category for ${ruleTarget.label} so future payments auto-categorize.`}
+                </p>
+              </div>
+            `
+          : ""}
+
+        <form id="tx-edit-form" class="stack">
+          <label class="field">
+            <span>Title</span>
+            <input class="input" name="title" value="${tx.title}" required>
+          </label>
+
+          ${categories.length > 0
+            ? html`
+                <label class="field">
+                  <span>Category</span>
+                  <select class="input" name="category_id">
+                    <option value="">Keep current (${tx.category || "Uncategorised"})</option>
+                    ${categories.map(
+                      (c) => html`<option value="${c.id}" ?selected="${c.name === tx.category}">${c.name}</option>`,
+                    )}
+                  </select>
+                </label>
+              `
+            : ""}
+
+          ${ruleTarget
+            ? html`
+                <label class="field" style="flex-direction: row; align-items: center; gap: 0.6rem;">
+                  <input type="checkbox" name="remember_rule" checked>
+                  <span>Always categorize <strong>${ruleTarget.label}</strong> this way</span>
+                </label>
+              `
+            : ""}
+
+          <label class="field">
+            <span>Note</span>
+            <input class="input" name="note" value="${tx.note || ""}" placeholder="Add a note…">
+          </label>
+
+          <p id="tx-edit-err" class="form-error" role="alert" hidden></p>
+
+          <button type="submit" id="tx-save-btn" class="btn btn-primary btn-block">Save changes</button>
+        </form>
+      </div>
+    `,
+  );
+
+  if (typeof sheet.showModal === "function" && !sheet.open) sheet.showModal();
+  else sheet.setAttribute("open", "");
+
   sheet.querySelector("#sheet-close")?.addEventListener("click", close);
 
-  let accounts = [];
-  try {
-    const res = await api.get("/accounts");
-    accounts = res.accounts || [];
-  } catch (err) {
-    setHTML(
-      sheet,
-      html`
-        <div class="sheet-body">
-          <div class="sheet-head">
-            <h2 class="sheet-title">Record transaction</h2>
-            <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
-          </div>
-          <p class="form-error">${err?.message || "Could not load accounts."}</p>
-        </div>
-      `,
-    );
-    sheet.querySelector("#sheet-close")?.addEventListener("click", close);
-    return;
-  }
+  const form = sheet.querySelector("#tx-edit-form");
+  const errEl = sheet.querySelector("#tx-edit-err");
+  const saveBtn = sheet.querySelector("#tx-save-btn");
 
-  const wallets = accounts.filter((a) => a.kind === "asset" || a.kind === "liability");
-  const expenseCats = accounts.filter((a) => a.kind === "expense");
-  const incomeCats = accounts.filter((a) => a.kind === "income");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newTitle = form.elements.title.value.trim();
+    const newNote = form.elements.note.value.trim() || null;
+    const newCatId = form.elements.category_id?.value || "";
+    const rememberRule = Boolean(form.elements.remember_rule?.checked);
 
-  if (wallets.length === 0) {
-    setHTML(
-      sheet,
-      html`
-        <div class="sheet-body stack">
-          <div class="sheet-head">
-            <h2 class="sheet-title">Create your first wallet</h2>
-            <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
-          </div>
-          <p class="eyebrow">Add an account such as M-Pesa, Bank, or Cash before logging a transaction.</p>
-          <form id="quick-wallet-form" class="stack">
-            <label class="field">
-              <span>Wallet name</span>
-              <input class="input" name="name" value="M-Pesa" required>
-            </label>
-            <label class="field">
-              <span>Type</span>
-              <select class="input" name="subtype">
-                <option value="mpesa">M-Pesa</option>
-                <option value="bank">Bank</option>
-                <option value="cash">Cash</option>
-                <option value="mmf">Money Market Fund (MMF)</option>
-              </select>
-            </label>
-            <button type="submit" class="btn btn-primary btn-block">Create wallet &amp; continue</button>
-          </form>
-        </div>
-      `,
-    );
-    sheet.querySelector("#sheet-close")?.addEventListener("click", close);
-    sheet.querySelector("#quick-wallet-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      try {
-        await api.post("/accounts", {
-          name: String(fd.get("name") || "").trim(),
-          kind: "asset",
-          subtype: String(fd.get("subtype") || "mpesa"),
-        });
-        openEntrySheet({ defaultKind, onSaved });
-      } catch (err) {
-        showToast(err?.message || "Could not create wallet.");
-      }
-    });
-    return;
-  }
+    if (!newTitle) {
+      errEl.textContent = "Title cannot be empty.";
+      errEl.hidden = false;
+      return;
+    }
 
-  let kind = defaultKind;
+    errEl.hidden = true;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
 
-  function renderForm() {
-    const cats = kind === "income" ? incomeCats : expenseCats;
-    const isTransfer = kind === "transfer";
-
-    setHTML(
-      sheet,
-      html`
-        <div class="sheet-body stack">
-          <div class="sheet-head">
-            <h2 class="sheet-title">New entry</h2>
-            <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
-          </div>
-
-          <div class="chips" role="group" aria-label="Transaction kind">
-            <button type="button" class="chip-btn" data-entry-kind="expense" aria-pressed="${String(kind === "expense")}">Expense</button>
-            <button type="button" class="chip-btn" data-entry-kind="income" aria-pressed="${String(kind === "income")}">Income</button>
-            <button type="button" class="chip-btn" data-entry-kind="transfer" aria-pressed="${String(kind === "transfer")}">Transfer</button>
-          </div>
-
-          <form id="entry-form" class="stack" novalidate>
-            <label class="field">
-              <span>Amount (KES)</span>
-              <input class="input" name="amount" inputmode="decimal" placeholder="0.00" required>
-            </label>
-
-            <label class="field">
-              <span>Title</span>
-              <input class="input" name="title" placeholder="${isTransfer ? "Move to M-Pesa" : "Naivas groceries"}" required>
-            </label>
-
-            <div class="grid-2">
-              <label class="field">
-                <span>${isTransfer ? "From wallet" : "Wallet"}</span>
-                <select class="input" name="account_id">
-                  ${wallets.map((w) => html`<option value="${w.id}">${w.name}</option>`)}
-                </select>
-              </label>
-
-              ${isTransfer
-                ? html`
-                    <label class="field">
-                      <span>To wallet</span>
-                      <select class="input" name="to_account_id">
-                        ${wallets.map((w, idx) => html`<option value="${w.id}" ?selected="${idx === Math.min(1, wallets.length - 1)}">${w.name}</option>`)}
-                      </select>
-                    </label>
-                  `
-                : html`
-                    <label class="field">
-                      <span>Category</span>
-                      <select class="input" name="category_id">
-                        <option value="">Uncategorised</option>
-                        ${cats.map((c) => html`<option value="${c.id}">${c.name}</option>`)}
-                      </select>
-                    </label>
-                  `}
-            </div>
-
-            <div class="grid-2">
-              <label class="field">
-                <span>Date</span>
-                <input class="input" type="date" name="occurred_on" value="${todayISO()}" required>
-              </label>
-
-              <label class="field">
-                <span>Transaction fee (KES)</span>
-                <input class="input" name="fee" inputmode="decimal" placeholder="0">
-              </label>
-            </div>
-
-            <label class="field">
-              <span>Note (optional)</span>
-              <input class="input" name="note" placeholder="Any context for later">
-            </label>
-
-            <p id="entry-error" class="form-error" role="alert" hidden></p>
-
-            <button type="submit" id="entry-submit" class="btn btn-primary btn-block">Save transaction</button>
-          </form>
-        </div>
-      `,
-    );
-
-    sheet.querySelector("#sheet-close")?.addEventListener("click", close);
-    sheet.querySelectorAll("[data-entry-kind]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        kind = btn.dataset.entryKind;
-        renderForm();
-      });
-    });
-
-    const form = sheet.querySelector("#entry-form");
-    const errEl = sheet.querySelector("#entry-error");
-    const submitBtn = sheet.querySelector("#entry-submit");
-
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const amountMinor = parseKES(form.elements.amount.value);
-      const feeRaw = form.elements.fee.value.trim();
-      const feeMinor = feeRaw ? parseKES(feeRaw) : 0;
-      const title = form.elements.title.value.trim();
-      const accountId = form.elements.account_id.value;
-      const occurredOn = form.elements.occurred_on.value;
-      const note = form.elements.note.value.trim() || null;
-
-      if (!amountMinor || amountMinor <= 0) {
-        errEl.textContent = "Enter a valid amount in KES.";
-        errEl.hidden = false;
-        return;
-      }
-      if (feeMinor === null || feeMinor < 0) {
-        errEl.textContent = "Enter a valid fee amount (or leave blank).";
-        errEl.hidden = false;
-        return;
-      }
-      if (!title) {
-        errEl.textContent = "Enter a title for this entry.";
-        errEl.hidden = false;
-        return;
+    try {
+      if (newTitle !== tx.title || newNote !== (tx.note || null)) {
+        await api.patch(`/transactions/${tx.id}`, { title: newTitle, note: newNote });
       }
 
-      const payload = {
-        kind,
-        title,
-        amount_minor: amountMinor,
-        occurred_at: nairobiTimestamp(occurredOn),
-        account_id: accountId,
-        fee_minor: feeMinor,
-        note,
-      };
-
-      if (kind === "transfer") {
-        const toId = form.elements.to_account_id?.value;
-        if (!toId || toId === accountId) {
-          errEl.textContent = "Choose two different wallets for a transfer.";
-          errEl.hidden = false;
-          return;
+      let ruleSavedCount = 0;
+      if (newCatId) {
+        const selectedCat = categories.find((c) => c.id === newCatId);
+        if (selectedCat && selectedCat.name !== tx.category) {
+          await api.patch(`/transactions/${tx.id}/category`, { category_id: newCatId });
         }
-        payload.to_account_id = toId;
-      } else {
-        const catId = form.elements.category_id?.value;
-        payload.category_id = catId || null;
+        if (rememberRule && ruleTarget && selectedCat && selectedCat.name !== "Uncategorised") {
+          const ruleRes = await api.post("/rules", {
+            match_type: ruleTarget.matchType,
+            match_value: ruleTarget.matchValue,
+            category_account_id: newCatId,
+            apply_to_existing: true,
+          });
+          ruleSavedCount = ruleRes?.updated_existing_entries || 0;
+        }
       }
 
-      errEl.hidden = true;
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Saving…";
-
-      try {
-        await api.post("/transactions", payload);
-        close();
-        showToast("Transaction recorded.");
-        if (typeof onSaved === "function") onSaved();
-        else window.dispatchEvent(new Event("hashchange"));
-      } catch (err) {
-        errEl.textContent = err?.message || "Could not save transaction.";
-        errEl.hidden = false;
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Save transaction";
-      }
-    });
-  }
-
-  renderForm();
+      close();
+      showToast(
+        ruleSavedCount > 0
+          ? `Saved rule & updated ${ruleSavedCount} past ${ruleSavedCount === 1 ? "entry" : "entries"}.`
+          : "Transaction updated.",
+      );
+      if (typeof onUpdated === "function") onUpdated();
+      else window.dispatchEvent(new Event("hashchange"));
+    } catch (err) {
+      errEl.textContent = err?.message || "Could not update transaction.";
+      errEl.hidden = false;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save changes";
+    }
+  });
 }
