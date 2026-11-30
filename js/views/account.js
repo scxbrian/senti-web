@@ -122,7 +122,7 @@ export function render(outlet) {
     deleteBtn.disabled = true;
     deleteBtn.textContent = "Deleting account…";
     try {
-      await api.del("/auth/me");
+      await api.delete("/auth/me");
       showToast("Account deleted.");
       setState({ user: null });
     } catch (err) {

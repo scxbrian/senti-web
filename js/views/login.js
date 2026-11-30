@@ -11,16 +11,16 @@ export function failureMessage(err) {
 }
 
 function appName() {
-  return window.FINANCE_CONFIG?.appName || "Senti";
+  return window.FINANCE_CONFIG?.appName || "SyncHela";
 }
 
 function triggerOAuth(provider) {
-  const base = (window.FINANCE_CONFIG?.apiBase || "").replace(/\/+$/, "");
-  const target = `${base}/auth/oauth/${provider}/start`;
-  if (!base) {
+  const rawBase = (window.FINANCE_CONFIG?.apiBase || "").trim().replace(/\/+$/, "");
+  if (!rawBase) {
     return `${provider[0].toUpperCase()}${provider.slice(1)} sign-in endpoint isn't configured yet.`;
   }
-  window.location.assign(target);
+  const apiPrefix = rawBase === "same-origin" ? `${window.location.origin}/api` : rawBase;
+  window.location.assign(`${apiPrefix}/auth/oauth/${provider}/start`);
   return null;
 }
 
@@ -172,12 +172,11 @@ export function render(outlet) {
   const togglePwdBtn = outlet.querySelector("#toggle-password");
 
   useEmailPill.addEventListener("click", () => {
-    emailDrawer.showModal(); // focus trap, dimmed page and Escape-to-close come from the browser
+    emailDrawer.showModal();
     useEmailPill.setAttribute("aria-expanded", "true");
     form.elements.email.focus();
   });
   outlet.querySelector("#close-sheet").addEventListener("click", () => emailDrawer.close());
-  // The dialog has no padding of its own, so a click that lands on it is a click on the backdrop.
   emailDrawer.addEventListener("click", (event) => {
     if (event.target === emailDrawer) emailDrawer.close();
   });

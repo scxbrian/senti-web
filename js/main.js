@@ -6,6 +6,9 @@ import { checkConnection } from "./api/health.js";
 import { getState, setState, subscribe } from "./state.js";
 import { startRouter } from "./router.js";
 
+const IDLE_LIMIT_MS = 15 * 60 * 1000;
+const LAST_ACTIVE_KEY = "synchela_last_active";
+
 const STATUS_LABELS = {
   unknown: "Checking…",
   online: "Connected",
@@ -46,6 +49,78 @@ export async function handleSignOut() {
   setState({ user: null });
 }
 
+function setupIdleAutoLogout() {
+  let timer = null;
+  let lastRecorded = Date.now();
+
+  const stampActivity = () => {
+    const now = Date.now();
+    if (now - lastRecorded < 5000) return;
+    lastRecorded = now;
+    try {
+      localStorage.setItem(LAST_ACTIVE_KEY, String(now));
+    } catch {
+      /* ignore storage errors */
+    }
+    resetTimer();
+  };
+
+  const expireSession = async () => {
+    if (!getState().user) return;
+    try {
+      await signOut();
+    } catch {
+      /* session may already have expired server-side */
+    }
+    setState({ user: null });
+    showToast("Signed out after 15 minutes of inactivity.");
+  };
+
+  const resetTimer = () => {
+    clearTimeout(timer);
+    if (!getState().user) return;
+    timer = setTimeout(expireSession, IDLE_LIMIT_MS);
+  };
+
+  for (const evt of ["pointerdown", "keydown", "touchstart", "scroll"]) {
+    window.addEventListener(evt, stampActivity, { passive: true });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !getState().user) return;
+    let last = lastRecorded;
+    try {
+      const stored = Number(localStorage.getItem(LAST_ACTIVE_KEY));
+      if (stored > last) last = stored;
+    } catch {
+      /* ignore */
+    }
+    if (Date.now() - last >= IDLE_LIMIT_MS) expireSession();
+    else resetTimer();
+  });
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === LAST_ACTIVE_KEY && e.newValue) {
+      lastRecorded = Number(e.newValue) || Date.now();
+      resetTimer();
+    }
+  });
+
+  subscribe(({ user }) => {
+    if (user) {
+      lastRecorded = Date.now();
+      try {
+        localStorage.setItem(LAST_ACTIVE_KEY, String(lastRecorded));
+      } catch {
+        /* ignore */
+      }
+      resetTimer();
+    } else {
+      clearTimeout(timer);
+    }
+  });
+}
+
 function paintProfile(user) {
   const nameEl = $("#profile-name");
   const greetEl = $("#profile-greeting");
@@ -60,11 +135,12 @@ function paintProfile(user) {
 }
 
 async function boot() {
-  const appName = window.FINANCE_CONFIG?.appName || "Senti";
+  const appName = window.FINANCE_CONFIG?.appName || "SyncHela";
   const brandEl = document.querySelector(".brand-name");
   if (brandEl) brandEl.textContent = appName;
 
   bindConnectionStatus();
+  setupIdleAutoLogout();
 
   window.addEventListener("api:unauthorized", () => setState({ user: null }));
   const paintAuth = ({ user }) => {

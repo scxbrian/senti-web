@@ -4,6 +4,31 @@ import { formatDayLong } from "../lib/dates.js";
 import { api } from "../api/client.js";
 import { showToast } from "./toast.js";
 
+const PHONE_RE = /^(?:\+?254|0)[17]\d{8}$/;
+
+function extractRuleTarget(tx) {
+  const ref = (tx.counterparty_ref || "").trim();
+  if (ref) {
+    const digits = ref.replace(/[\s\-()]/g, "");
+    if (PHONE_RE.test(digits)) {
+      return { matchType: "counterparty_ref", matchValue: digits, label: digits, isPhone: true };
+    }
+    return { matchType: "counterparty_ref", matchValue: ref, label: `Account/Till ${ref}`, isPhone: false };
+  }
+
+  const rawName = (tx.counterparty_name || tx.title || "")
+    .replace(/^(?:Sent to|Received from)\s+/i, "")
+    .trim();
+  if (!rawName) return null;
+
+  const digits = rawName.replace(/[\s\-()]/g, "");
+  if (PHONE_RE.test(digits)) {
+    return { matchType: "counterparty_ref", matchValue: digits, label: digits, isPhone: true };
+  }
+
+  return { matchType: "merchant_key", matchValue: rawName, label: rawName, isPhone: false };
+}
+
 export async function openTxDetailSheet(tx, { onUpdated } = {}) {
   const sheet = $("#sheet");
   if (!sheet || !tx) return;
@@ -23,6 +48,9 @@ export async function openTxDetailSheet(tx, { onUpdated } = {}) {
     }
   }
 
+  const ruleTarget = tx.kind === "expense" ? extractRuleTarget(tx) : null;
+  const isUncategorised = !tx.category || tx.category === "Uncategorised";
+
   setHTML(
     sheet,
     html`
@@ -41,6 +69,19 @@ export async function openTxDetailSheet(tx, { onUpdated } = {}) {
           ${tx.fee_minor ? html`<p class="eyebrow">Includes ${formatKES(tx.fee_minor)} fee</p>` : ""}
         </div>
 
+        ${isUncategorised && ruleTarget
+          ? html`
+              <div class="notice">
+                <strong>${ruleTarget.isPhone ? "Phone number payment" : "Needs category"}</strong>
+                <p class="eyebrow">
+                  ${ruleTarget.isPhone
+                    ? `Personal numbers (${ruleTarget.label}) aren't guessed automatically—pick a category below to remember it.`
+                    : `Choose a category for ${ruleTarget.label} so future payments auto-categorize.`}
+                </p>
+              </div>
+            `
+          : ""}
+
         <form id="tx-edit-form" class="stack">
           <label class="field">
             <span>Title</span>
@@ -57,6 +98,15 @@ export async function openTxDetailSheet(tx, { onUpdated } = {}) {
                       (c) => html`<option value="${c.id}" ?selected="${c.name === tx.category}">${c.name}</option>`,
                     )}
                   </select>
+                </label>
+              `
+            : ""}
+
+          ${ruleTarget
+            ? html`
+                <label class="field" style="flex-direction: row; align-items: center; gap: 0.6rem;">
+                  <input type="checkbox" name="remember_rule" checked>
+                  <span>Always categorize <strong>${ruleTarget.label}</strong> this way</span>
                 </label>
               `
             : ""}
@@ -88,6 +138,7 @@ export async function openTxDetailSheet(tx, { onUpdated } = {}) {
     const newTitle = form.elements.title.value.trim();
     const newNote = form.elements.note.value.trim() || null;
     const newCatId = form.elements.category_id?.value || "";
+    const rememberRule = Boolean(form.elements.remember_rule?.checked);
 
     if (!newTitle) {
       errEl.textContent = "Title cannot be empty.";
@@ -103,14 +154,30 @@ export async function openTxDetailSheet(tx, { onUpdated } = {}) {
       if (newTitle !== tx.title || newNote !== (tx.note || null)) {
         await api.patch(`/transactions/${tx.id}`, { title: newTitle, note: newNote });
       }
+
+      let ruleSavedCount = 0;
       if (newCatId) {
-        const selectedName = categories.find((c) => c.id === newCatId)?.name;
-        if (selectedName && selectedName !== tx.category) {
+        const selectedCat = categories.find((c) => c.id === newCatId);
+        if (selectedCat && selectedCat.name !== tx.category) {
           await api.patch(`/transactions/${tx.id}/category`, { category_id: newCatId });
         }
+        if (rememberRule && ruleTarget && selectedCat && selectedCat.name !== "Uncategorised") {
+          const ruleRes = await api.post("/rules", {
+            match_type: ruleTarget.matchType,
+            match_value: ruleTarget.matchValue,
+            category_account_id: newCatId,
+            apply_to_existing: true,
+          });
+          ruleSavedCount = ruleRes?.updated_existing_entries || 0;
+        }
       }
+
       close();
-      showToast("Transaction updated.");
+      showToast(
+        ruleSavedCount > 0
+          ? `Saved rule & updated ${ruleSavedCount} past ${ruleSavedCount === 1 ? "entry" : "entries"}.`
+          : "Transaction updated.",
+      );
       if (typeof onUpdated === "function") onUpdated();
       else window.dispatchEvent(new Event("hashchange"));
     } catch (err) {

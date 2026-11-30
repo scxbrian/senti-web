@@ -1,191 +1,241 @@
 import { $, html, setHTML } from "../lib/dom.js";
-import { formatKES } from "../lib/money.js";
-import { formatDayLong } from "../lib/dates.js";
+import { toMinor } from "../lib/money.js";
 import { api } from "../api/client.js";
 import { showToast } from "./toast.js";
 
-const PHONE_RE = /^(?:\+?254|0)[17]\d{8}$/;
+const KINDS = [
+  ["expense", "Expense"],
+  ["income", "Income"],
+  ["transfer", "Transfer"],
+];
 
-function extractRuleTarget(tx) {
-  const ref = (tx.counterparty_ref || "").trim();
-  if (ref) {
-    const digits = ref.replace(/[\s\-()]/g, "");
-    if (PHONE_RE.test(digits)) {
-      return { matchType: "counterparty_ref", matchValue: digits, label: digits, isPhone: true };
-    }
-    return { matchType: "counterparty_ref", matchValue: ref, label: `Account/Till ${ref}`, isPhone: false };
-  }
-
-  const rawName = (tx.counterparty_name || tx.title || "")
-    .replace(/^(?:Sent to|Received from)\s+/i, "")
-    .trim();
-  if (!rawName) return null;
-
-  const digits = rawName.replace(/[\s\-()]/g, "");
-  if (PHONE_RE.test(digits)) {
-    return { matchType: "counterparty_ref", matchValue: digits, label: digits, isPhone: true };
-  }
-
-  return { matchType: "merchant_key", matchValue: rawName, label: rawName, isPhone: false };
+function todayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-export async function openTxDetailSheet(tx, { onUpdated } = {}) {
+export async function openEntrySheet(prefill = {}) {
   const sheet = $("#sheet");
-  if (!sheet || !tx) return;
+  if (!sheet) return;
 
   const close = () => {
     if (typeof sheet.close === "function" && sheet.open) sheet.close();
     else sheet.removeAttribute("open");
   };
 
-  let categories = [];
-  if (tx.kind === "expense" || tx.kind === "income") {
-    try {
-      const res = await api.get("/accounts");
-      categories = (res.accounts || []).filter((a) => a.kind === tx.kind);
-    } catch {
-      categories = [];
-    }
+  let accounts = [];
+  try {
+    const res = await api.get("/accounts");
+    accounts = res.accounts || [];
+  } catch {
+    accounts = [];
   }
 
-  const ruleTarget = tx.kind === "expense" ? extractRuleTarget(tx) : null;
-  const isUncategorised = !tx.category || tx.category === "Uncategorised";
+  const wallets = accounts.filter((a) => a.kind === "asset" || a.kind === "liability");
+  const expenseCats = accounts.filter((a) => a.kind === "expense");
+  const incomeCats = accounts.filter((a) => a.kind === "income");
 
-  setHTML(
-    sheet,
-    html`
-      <div class="sheet-body stack">
-        <div class="sheet-head">
-          <div>
-            <h2 class="sheet-title">${tx.title}</h2>
-            <p class="eyebrow">${formatDayLong(tx.occurred_on)} · ${tx.account?.name || ""}</p>
+  const draft = {
+    kind: prefill.kind || "expense",
+    title: prefill.title || "",
+    amount: prefill.amount != null ? String(prefill.amount) : "",
+    occurredOn: prefill.occurredOn || todayIso(),
+    accountId: prefill.accountId || wallets[0]?.id || "",
+    toAccountId: prefill.toAccountId || wallets[1]?.id || wallets[0]?.id || "",
+    categoryId: prefill.categoryId || "",
+    fee: prefill.fee != null ? String(prefill.fee) : "",
+    note: prefill.note || "",
+  };
+
+  function captureForm() {
+    const form = sheet.querySelector("#entry-form");
+    if (!form) return;
+    draft.title = form.elements.title?.value ?? draft.title;
+    draft.amount = form.elements.amount?.value ?? draft.amount;
+    draft.occurredOn = form.elements.occurred_on?.value ?? draft.occurredOn;
+    draft.accountId = form.elements.account_id?.value ?? draft.accountId;
+    if (form.elements.to_account_id) draft.toAccountId = form.elements.to_account_id.value;
+    if (form.elements.category_id) draft.categoryId = form.elements.category_id.value;
+    if (form.elements.fee) draft.fee = form.elements.fee.value;
+    draft.note = form.elements.note?.value ?? draft.note;
+  }
+
+  function renderForm() {
+    const isTransfer = draft.kind === "transfer";
+    const cats = draft.kind === "income" ? incomeCats : expenseCats;
+
+    setHTML(
+      sheet,
+      html`
+        <div class="sheet-body stack">
+          <div class="sheet-head">
+            <h2 class="sheet-title">Record transaction</h2>
+            <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
           </div>
-          <button type="button" id="sheet-close" class="icon-btn" aria-label="Close">✕</button>
+
+          <div class="chips" role="group" aria-label="Transaction kind">
+            ${KINDS.map(
+              ([val, label]) => html`
+                <button type="button" class="chip-btn" data-entry-kind="${val}"
+                  aria-pressed="${draft.kind === val ? "true" : "false"}">${label}</button>
+              `,
+            )}
+          </div>
+
+          <form id="entry-form" class="stack" novalidate>
+            <label class="field">
+              <span>Amount (KES)</span>
+              <input class="input" name="amount" type="number" step="0.01" min="0.01"
+                     inputmode="decimal" placeholder="0.00" value="${draft.amount}" required>
+            </label>
+
+            <label class="field">
+              <span>${isTransfer ? "Description" : "Title / Payee"}</span>
+              <input class="input" name="title" type="text"
+                     placeholder="${isTransfer ? "M-Pesa to Ziidi" : "Naivas Supermarket"}"
+                     value="${draft.title}" required>
+            </label>
+
+            <div class="grid-cards">
+              <label class="field">
+                <span>${isTransfer ? "From wallet" : "Wallet"}</span>
+                <select class="input" name="account_id">
+                  ${wallets.map(
+                    (w) => html`<option value="${w.id}" ?selected="${w.id === draft.accountId}">${w.name}</option>`,
+                  )}
+                </select>
+              </label>
+
+              ${isTransfer
+                ? html`
+                    <label class="field">
+                      <span>To wallet</span>
+                      <select class="input" name="to_account_id">
+                        ${wallets.map(
+                          (w) => html`<option value="${w.id}" ?selected="${w.id === draft.toAccountId}">${w.name}</option>`,
+                        )}
+                      </select>
+                    </label>
+                  `
+                : html`
+                    <label class="field">
+                      <span>Category</span>
+                      <select class="input" name="category_id">
+                        <option value="">Uncategorised</option>
+                        ${cats.map(
+                          (c) => html`<option value="${c.id}" ?selected="${c.id === draft.categoryId}">${c.name}</option>`,
+                        )}
+                      </select>
+                    </label>
+                  `}
+            </div>
+
+            <div class="grid-cards">
+              <label class="field">
+                <span>Date</span>
+                <input class="input" name="occurred_on" type="date" value="${draft.occurredOn}" required>
+              </label>
+
+              ${draft.kind === "expense"
+                ? html`
+                    <label class="field">
+                      <span>Fee (KES, optional)</span>
+                      <input class="input" name="fee" type="number" step="0.01" min="0"
+                             inputmode="decimal" placeholder="0.00" value="${draft.fee}">
+                    </label>
+                  `
+                : ""}
+            </div>
+
+            <label class="field">
+              <span>Note (optional)</span>
+              <input class="input" name="note" type="text" placeholder="Receipt # or details" value="${draft.note}">
+            </label>
+
+            <p id="entry-err" class="form-error" role="alert" hidden></p>
+
+            <button type="submit" id="entry-submit" class="btn btn-primary btn-block">Save entry</button>
+          </form>
         </div>
+      `,
+    );
 
-        <div class="card">
-          <span class="eyebrow">Amount</span>
-          <div class="stat-value num">${formatKES(tx.amount_minor)}</div>
-          ${tx.fee_minor ? html`<p class="eyebrow">Includes ${formatKES(tx.fee_minor)} fee</p>` : ""}
-        </div>
+    sheet.querySelector("#sheet-close")?.addEventListener("click", close);
 
-        ${isUncategorised && ruleTarget
-          ? html`
-              <div class="notice">
-                <strong>${ruleTarget.isPhone ? "Phone number payment" : "Needs category"}</strong>
-                <p class="eyebrow">
-                  ${ruleTarget.isPhone
-                    ? `Personal numbers (${ruleTarget.label}) aren't guessed automatically—pick a category below to remember it.`
-                    : `Choose a category for ${ruleTarget.label} so future payments auto-categorize.`}
-                </p>
-              </div>
-            `
-          : ""}
+    sheet.querySelectorAll("[data-entry-kind]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        captureForm();
+        draft.kind = btn.dataset.entryKind;
+        draft.categoryId = "";
+        renderForm();
+      });
+    });
 
-        <form id="tx-edit-form" class="stack">
-          <label class="field">
-            <span>Title</span>
-            <input class="input" name="title" value="${tx.title}" required>
-          </label>
+    const form = sheet.querySelector("#entry-form");
+    const errEl = sheet.querySelector("#entry-err");
+    const submitBtn = sheet.querySelector("#entry-submit");
 
-          ${categories.length > 0
-            ? html`
-                <label class="field">
-                  <span>Category</span>
-                  <select class="input" name="category_id">
-                    <option value="">Keep current (${tx.category || "Uncategorised"})</option>
-                    ${categories.map(
-                      (c) => html`<option value="${c.id}" ?selected="${c.name === tx.category}">${c.name}</option>`,
-                    )}
-                  </select>
-                </label>
-              `
-            : ""}
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      captureForm();
 
-          ${ruleTarget
-            ? html`
-                <label class="field" style="flex-direction: row; align-items: center; gap: 0.6rem;">
-                  <input type="checkbox" name="remember_rule" checked>
-                  <span>Always categorize <strong>${ruleTarget.label}</strong> this way</span>
-                </label>
-              `
-            : ""}
+      const amountMinor = toMinor(draft.amount);
+      const feeMinor = draft.kind === "expense" && draft.fee ? toMinor(draft.fee) : 0;
 
-          <label class="field">
-            <span>Note</span>
-            <input class="input" name="note" value="${tx.note || ""}" placeholder="Add a note…">
-          </label>
+      if (!amountMinor || amountMinor <= 0) {
+        errEl.textContent = "Enter a valid amount greater than zero.";
+        errEl.hidden = false;
+        return;
+      }
+      if (!draft.title.trim()) {
+        errEl.textContent = "Enter a title or description.";
+        errEl.hidden = false;
+        return;
+      }
+      if (!draft.accountId) {
+        errEl.textContent = "Select a wallet.";
+        errEl.hidden = false;
+        return;
+      }
+      if (draft.kind === "transfer" && (!draft.toAccountId || draft.toAccountId === draft.accountId)) {
+        errEl.textContent = "Choose two different wallets for a transfer.";
+        errEl.hidden = false;
+        return;
+      }
 
-          <p id="tx-edit-err" class="form-error" role="alert" hidden></p>
+      errEl.hidden = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Saving…";
 
-          <button type="submit" id="tx-save-btn" class="btn btn-primary btn-block">Save changes</button>
-        </form>
-      </div>
-    `,
-  );
+      try {
+        await api.post("/transactions", {
+          kind: draft.kind,
+          title: draft.title.trim(),
+          amount_minor: amountMinor,
+          occurred_at: `${draft.occurredOn}T12:00:00+03:00`,
+          account_id: draft.accountId,
+          category_id: draft.kind === "transfer" ? null : draft.categoryId || null,
+          to_account_id: draft.kind === "transfer" ? draft.toAccountId : null,
+          fee_minor: feeMinor || 0,
+          note: draft.note.trim() || null,
+        });
+        close();
+        showToast("Entry saved.");
+        window.dispatchEvent(new Event("hashchange"));
+      } catch (err) {
+        errEl.textContent = err?.message || "Could not save entry.";
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Save entry";
+      }
+    });
+  }
 
+  renderForm();
   if (typeof sheet.showModal === "function" && !sheet.open) sheet.showModal();
   else sheet.setAttribute("open", "");
-
-  sheet.querySelector("#sheet-close")?.addEventListener("click", close);
-
-  const form = sheet.querySelector("#tx-edit-form");
-  const errEl = sheet.querySelector("#tx-edit-err");
-  const saveBtn = sheet.querySelector("#tx-save-btn");
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const newTitle = form.elements.title.value.trim();
-    const newNote = form.elements.note.value.trim() || null;
-    const newCatId = form.elements.category_id?.value || "";
-    const rememberRule = Boolean(form.elements.remember_rule?.checked);
-
-    if (!newTitle) {
-      errEl.textContent = "Title cannot be empty.";
-      errEl.hidden = false;
-      return;
-    }
-
-    errEl.hidden = true;
-    saveBtn.disabled = true;
-    saveBtn.textContent = "Saving…";
-
-    try {
-      if (newTitle !== tx.title || newNote !== (tx.note || null)) {
-        await api.patch(`/transactions/${tx.id}`, { title: newTitle, note: newNote });
-      }
-
-      let ruleSavedCount = 0;
-      if (newCatId) {
-        const selectedCat = categories.find((c) => c.id === newCatId);
-        if (selectedCat && selectedCat.name !== tx.category) {
-          await api.patch(`/transactions/${tx.id}/category`, { category_id: newCatId });
-        }
-        if (rememberRule && ruleTarget && selectedCat && selectedCat.name !== "Uncategorised") {
-          const ruleRes = await api.post("/rules", {
-            match_type: ruleTarget.matchType,
-            match_value: ruleTarget.matchValue,
-            category_account_id: newCatId,
-            apply_to_existing: true,
-          });
-          ruleSavedCount = ruleRes?.updated_existing_entries || 0;
-        }
-      }
-
-      close();
-      showToast(
-        ruleSavedCount > 0
-          ? `Saved rule & updated ${ruleSavedCount} past ${ruleSavedCount === 1 ? "entry" : "entries"}.`
-          : "Transaction updated.",
-      );
-      if (typeof onUpdated === "function") onUpdated();
-      else window.dispatchEvent(new Event("hashchange"));
-    } catch (err) {
-      errEl.textContent = err?.message || "Could not update transaction.";
-      errEl.hidden = false;
-    } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = "Save changes";
-    }
-  });
 }
