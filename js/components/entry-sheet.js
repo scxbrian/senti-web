@@ -12,7 +12,7 @@ function nairobiTimestamp(dateISO) {
   return `${dateISO}T${hh}:${mm}:${ss}+03:00`;
 }
 
-export async function openEntrySheet({ defaultKind = "expense", onSaved } = {}) {
+export async function openEntrySheet({ defaultKind = "expense", prefill = {}, onSaved } = {}) {
   const sheet = $("#sheet");
   if (!sheet) return;
 
