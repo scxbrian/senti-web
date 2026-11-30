@@ -145,6 +145,7 @@ function page(d, reconcileData) {
   const { summary } = d;
   const previous = summary.previous;
   const liquidAccounts = (d.accounts || []).filter((a) => a.type !== "savings");
+  const savingsAccounts = (d.accounts || []).filter((a) => a.type === "savings");
 
   return html`
     <div class="stack">
@@ -152,15 +153,27 @@ function page(d, reconcileData) {
 
       ${reconciliationNotice(reconcileData)}
 
-      <section class="card" aria-label="Total balance">
-        <div class="stat">
-          <div class="stat-head"><span class="tile">${icon("wallet")}</span><span>Total balance</span></div>
-          <div class="stat-value stat-value--hero num">${formatKES(d.total_balance_minor, { cents: false })}</div>
-          <div class="stat-foot">
-            <span>Across ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "account" : "accounts"}</span>
+      <div class="grid-cards">
+        <section class="card" aria-label="Total balance">
+          <div class="stat">
+            <div class="stat-head"><span class="tile">${icon("wallet")}</span><span>Total balance</span></div>
+            <div class="stat-value stat-value--hero num">${formatKES(d.total_balance_minor, { cents: false })}</div>
+            <div class="stat-foot">
+              <span>Across ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "account" : "accounts"}</span>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <section class="card" aria-label="Total saved">
+          <div class="stat">
+            <div class="stat-head"><span class="tile">${icon("wallet")}</span><span>Total saved</span></div>
+            <div class="stat-value stat-value--hero num">${formatKES(d.total_saved_minor ?? 0, { cents: false })}</div>
+            <div class="stat-foot">
+              <span>Across ${savingsAccounts.length} savings ${savingsAccounts.length === 1 ? "account" : "accounts"}</span>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <section class="strip" tabindex="0" aria-label="This period">
         ${statCard({
@@ -172,7 +185,7 @@ function page(d, reconcileData) {
           minor: summary.expenses_minor, previous: previous?.expenses_minor, goodWhen: "down",
         })}
         ${statCard({
-          iconName: "wallet", label: "Saved", basis,
+          iconName: "wallet", label: "Saved this month", basis,
           minor: summary.saved_minor, previous: previous?.saved_minor, goodWhen: "up",
         })}
       </section>
@@ -186,7 +199,6 @@ function page(d, reconcileData) {
     </div>
   `;
 }
-
 function quickActions() {
   return html`
     <section class="card" aria-labelledby="qa-title">
