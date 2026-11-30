@@ -17,6 +17,8 @@ export function parseKES(input) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
+export const toMinor = parseKES;
+
 // 125050 -> "KES 1,250.50". Options: sign (show "+" on positives), cents (default true).
 export function formatKES(minor, { sign = false, cents = true } = {}) {
   if (!Number.isSafeInteger(minor)) return "KES —";
