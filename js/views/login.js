@@ -1,6 +1,7 @@
 import { html, setHTML } from "../lib/dom.js";
 import { signIn, signUp } from "../api/auth.js";
 import { setState } from "../state.js";
+import { showToast } from "../components/toast.js";
 
 export function failureMessage(err) {
   if (err?.code === "network") return "Can't reach the server. Check your connection and try again.";
@@ -26,7 +27,6 @@ function triggerOAuth(provider) {
 export function render(outlet) {
   const brand = appName();
   let mode = "signin"; // "signin" | "signup"
-  let emailExpanded = false;
 
   setHTML(
     outlet,
@@ -89,7 +89,7 @@ export function render(outlet) {
               <span>Google</span>
             </button>
             <button type="button" id="oauth-apple" class="oauth-pill oauth-pill--dark">
-              <span class="oauth-mark" aria-hidden="true"></span>
+              <span class="oauth-mark" aria-hidden="true"></span>
               <span>Apple</span>
             </button>
           </div>
@@ -98,9 +98,13 @@ export function render(outlet) {
             Use email
           </button>
 
-          <p id="auth-error" class="form-error" role="alert" hidden></p>
-
-          <div id="email-drawer" class="email-drawer" hidden>
+          <dialog id="email-drawer" class="sheet" aria-labelledby="sheet-title">
+           <div class="sheet-body auth-sheet-body">
+            <div class="sheet-head">
+              <h2 id="sheet-title" class="sheet-title">Continue with email</h2>
+              <button type="button" id="close-sheet" class="sheet-close">Close</button>
+            </div>
+            <p id="auth-error" class="form-error" role="alert" hidden></p>
             <form id="auth-form" class="stack" novalidate>
               <label id="name-field" class="field" hidden>
                 <span>Your name</span>
@@ -140,7 +144,8 @@ export function render(outlet) {
               <span id="auth-switch-text">New to ${brand}?</span>
               <button type="button" id="auth-switch-btn" class="auth-switch-btn">Create an account</button>
             </div>
-          </div>
+           </div>
+          </dialog>
         </div>
       </div>
     `,
@@ -167,13 +172,19 @@ export function render(outlet) {
   const togglePwdBtn = outlet.querySelector("#toggle-password");
 
   useEmailPill.addEventListener("click", () => {
-    emailExpanded = !emailExpanded;
-    emailDrawer.hidden = !emailExpanded;
-    useEmailPill.setAttribute("aria-expanded", String(emailExpanded));
-    useEmailPill.textContent = emailExpanded ? "Hide email form" : "Use email";
-    if (emailExpanded) {
-      form.elements.email.focus();
-    }
+    emailDrawer.showModal(); // focus trap, dimmed page and Escape-to-close come from the browser
+    useEmailPill.setAttribute("aria-expanded", "true");
+    form.elements.email.focus();
+  });
+  outlet.querySelector("#close-sheet").addEventListener("click", () => emailDrawer.close());
+  // The dialog has no padding of its own, so a click that lands on it is a click on the backdrop.
+  emailDrawer.addEventListener("click", (event) => {
+    if (event.target === emailDrawer) emailDrawer.close();
+  });
+  emailDrawer.addEventListener("close", () => {
+    useEmailPill.setAttribute("aria-expanded", "false");
+    errorEl.hidden = true;
+    passwordInput.value = "";
   });
 
   for (const [id, provider] of [
@@ -182,10 +193,7 @@ export function render(outlet) {
   ]) {
     outlet.querySelector(id)?.addEventListener("click", () => {
       const msg = triggerOAuth(provider);
-      if (msg) {
-        errorEl.textContent = msg;
-        errorEl.hidden = false;
-      }
+      if (msg) showToast(msg);
     });
   }
 
@@ -269,4 +277,8 @@ export function render(outlet) {
       submitBtn.textContent = mode === "signup" ? "Create account" : "Sign in";
     }
   });
+
+  return () => {
+    if (emailDrawer.open) emailDrawer.close();
+  };
 }
