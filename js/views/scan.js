@@ -4,14 +4,67 @@ import { formatKES } from "../lib/money.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { showToast } from "../components/toast.js";
 
-async function detectQrFromImage(imgEl) {
-  if (!("BarcodeDetector" in window)) return null;
+async function downscaleToDataUrl(file, maxDim = 960, quality = 0.78) {
+  if (typeof createImageBitmap !== "function") return null;
+
+  let bitmap = null;
   try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d", { willReadFrequently: false });
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+
+    const dataUrl = canvas.toDataURL("image/jpeg", quality);
+    canvas.width = 0;
+    canvas.height = 0;
+    return dataUrl;
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close?.();
+  }
+}
+
+async function detectQrFromFile(file) {
+  if (!("BarcodeDetector" in window) || typeof createImageBitmap !== "function") {
+    return null;
+  }
+
+  const maxDim = 1280;
+  let bitmap = null;
+
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d", { willReadFrequently: false });
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+
     const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-    const codes = await detector.detect(imgEl);
+    const codes = await detector.detect(canvas);
+
+    canvas.width = 0;
+    canvas.height = 0;
     return codes?.[0]?.rawValue || null;
   } catch {
     return null;
+  } finally {
+    bitmap?.close?.();
   }
 }
 
@@ -58,7 +111,6 @@ export function render(outlet) {
   const summaryEl = outlet.querySelector("#receipt-summary");
   const logBtn = outlet.querySelector("#receipt-log-btn");
 
-  let objectUrl = null;
   let detectedQr = null;
   let lastParsed = null;
 
@@ -85,23 +137,29 @@ export function render(outlet) {
     return parsed;
   }
 
-  input.addEventListener("change", () => {
+  input.addEventListener("change", async () => {
     const file = input.files?.[0];
     if (!file) return;
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(file);
-    label.textContent = file.name;
-    preview.src = objectUrl;
-    preview.hidden = false;
 
-    preview.onload = async () => {
-      detectedQr = await detectQrFromImage(preview);
-      if (detectedQr) {
-        rawTextEl.value = detectedQr;
-        showToast("KRA QR code detected.");
-        await analyzeReceipt().catch(() => {});
-      }
-    };
+    detectedQr = null;
+    lastParsed = null;
+    label.textContent = file.name;
+
+    const thumbUrl = await downscaleToDataUrl(file);
+    if (thumbUrl) {
+      preview.src = thumbUrl;
+      preview.hidden = false;
+    } else {
+      preview.removeAttribute("src");
+      preview.hidden = true;
+    }
+
+    detectedQr = await detectQrFromFile(file);
+    if (detectedQr) {
+      rawTextEl.value = detectedQr;
+      showToast("KRA QR code detected.");
+      await analyzeReceipt().catch(() => {});
+    }
   });
 
   logBtn.addEventListener("click", async () => {
@@ -130,6 +188,6 @@ export function render(outlet) {
   });
 
   return () => {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    preview.removeAttribute("src");
   };
 }
