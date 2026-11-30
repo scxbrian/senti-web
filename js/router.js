@@ -11,6 +11,7 @@ export const routes = {
   scan:       { title: "Scan",                      load: () => import("./views/scan.js") },
   insights:   { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
   scores:     { title: "Scores",     months: true,  load: () => import("./views/scores.js") },
+  account:    { title: "Account",                    load: () => import("./views/account.js") },
 };
 
 const DEFAULT_ROUTE = "overview";

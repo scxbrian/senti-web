@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ecebf3">
+  <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
   <title>Senti</title>
@@ -63,18 +63,17 @@
 
     <div class="workspace">
       <header class="topbar">
-        <img src="assets/sentisvg.svg" alt="Senti" class="topbar-logo" width="24" height="24">
-        <h1 id="page-title" class="page-title">Home</h1>
+        <a href="#account" id="profile-pill" class="profile-pill" aria-label="Account and settings">
+          <span id="profile-avatar" class="profile-avatar" aria-hidden="true">B</span>
+          <span class="profile-meta">
+            <span id="profile-greeting" class="profile-greeting">Welcome back</span>
+            <span id="profile-name" class="profile-name">Account</span>
+          </span>
+        </a>
+        <h1 id="page-title" class="page-title visually-hidden">Home</h1>
         <div id="topbar-controls" class="topbar-controls"></div>
         <span id="conn-status" class="conn" data-state="unknown">Checking…</span>
-        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch theme">
-          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#contrast"></use></svg>
-        </button>
-        <button type="button" id="sign-out" class="icon-btn" aria-label="Sign out">
-          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#logout"></use></svg>
-        </button>
       </header>
-
       <!-- Each screen gets its own container inside here. tabindex lets the router move focus here. -->
       <main id="view" class="content" tabindex="-1"></main>
     </div>

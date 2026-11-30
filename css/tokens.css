@@ -4,26 +4,33 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces. --bg is also read by js/components/theme.js for the browser chrome. */
-  --bg: #ecebf3;
+  /* Surfaces. Soft sage-mint backdrop with crisp white cards. */
+ /* Surfaces. Crisp white background with soft sage-mint secondary surfaces. */
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f4f4f9;
-  --line: #e3e2ec;
+  --surface-2: #edf4ef;
+  --line: #dce9e1;
 
-  /* Text. --ink also fills the primary button and the active nav pill. */
-  --ink: #111118;
+  /* Text. Deep forest-charcoal ink for crisp legibility. */
+  --ink: #121a16;
   --on-ink: #ffffff;
-  --ink-2: #4d4d5e;
-  --ink-3: #6b6b7e;
+  --ink-2: #43544b;
+  --ink-3: #64756c;
 
-  /* The accent is for data only: charts, the score gauge, progress fills. */
-  --accent: #6b6fe4;
-  --accent-wash: #e9e9fb;
+  /* Emerald-mint brand & hero card tokens. */
+  --accent: #139f72;
+  --accent-wash: #dcf3ea;
+  --hero-bg: linear-gradient(145deg, #16a87a 0%, #108a63 100%);
+  --hero-foot: rgb(8 54 39 / 0.34);
+  --hero-ink: #ffffff;
+  --hero-sub: rgb(255 255 255 / 0.84);
+  --hero-tile: #ffffff;
+  --hero-tile-ink: #108a63;
 
-  /* Money direction. The -ink variants are for text, the plain ones for fills. */
+  /* Money direction. */
   --pos: #16a34a;
   --pos-ink: #0b7a3c;
-  --pos-wash: #e3f5ea;
+  --pos-wash: #dcf3e6;
   --neg: #e5484d;
   --neg-ink: #c42b31;
   --neg-wash: #fdeaea;
@@ -31,17 +38,18 @@
   --warn-ink: #7a5200;
   --warn-wash: #fff3d6;
 
-  --track: #d9d8e4; /* the hatching on empty progress tracks */
+  --track: #cfe0d6;
 
   /* Shape */
-  --r-card: 20px;
-  --r-tile: 12px;
+  --r-card: 24px;
+  --r-tile: 14px;
   --r-pill: 999px;
 
   /* Depth */
-  --shadow-card: 0 1px 2px rgb(17 17 24 / 0.04), 0 8px 24px rgb(17 17 24 / 0.05);
-  --shadow-tile: 0 1px 2px rgb(17 17 24 / 0.06), 0 2px 8px rgb(17 17 24 / 0.05);
-  --shadow-nav: 0 2px 6px rgb(17 17 24 / 0.06), 0 12px 32px rgb(17 17 24 / 0.1);
+  --shadow-card: 0 1px 2px rgb(16 24 20 / 0.03), 0 10px 26px rgb(16 24 20 / 0.05);
+  --shadow-hero: 0 14px 32px rgb(16 138 99 / 0.22), 0 2px 6px rgb(16 24 20 / 0.06);
+  --shadow-tile: 0 1px 2px rgb(16 24 20 / 0.05), 0 3px 10px rgb(16 24 20 / 0.04);
+  --shadow-nav: 0 4px 12px rgb(16 24 20 / 0.06), 0 14px 32px rgb(16 24 20 / 0.1);
 
   /* Type */
   --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -50,7 +58,7 @@
   --fs-base: 0.9375rem;
   --fs-lg: 1.125rem;
   --fs-xl: 1.5rem;
-  --fs-2xl: 2.125rem;
+  --fs-2xl: 2.25rem;
 
   /* Space, in 4px steps */
   --s-1: 0.25rem;
@@ -67,19 +75,24 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0e0e13;
-  --surface: #17171f;
-  --surface-2: #20202b;
-  --line: #2a2a37;
+  --bg: #0c120f;
+  --surface: #141d18;
+  --surface-2: #1c2721;
+  --line: #27362e;
 
-  /* The ink pair inverts, so the active pill and primary button stay high-contrast. */
-  --ink: #f2f2f7;
-  --on-ink: #111118;
-  --ink-2: #c3c3d2;
-  --ink-3: #9a9aad;
+  --ink: #eef5f1;
+  --on-ink: #0f1713;
+  --ink-2: #b8c9bf;
+  --ink-3: #8fa398;
 
-  --accent: #8e91f0;
-  --accent-wash: #25263f;
+  --accent: #2cc793;
+  --accent-wash: #163328;
+  --hero-bg: linear-gradient(145deg, #158f68 0%, #0e684b 100%);
+  --hero-foot: rgb(5 32 23 / 0.48);
+  --hero-ink: #ffffff;
+  --hero-sub: rgb(255 255 255 / 0.82);
+  --hero-tile: #141d18;
+  --hero-tile-ink: #34d399;
 
   --pos: #34d07a;
   --pos-ink: #5fe39a;
@@ -91,10 +104,10 @@
   --warn-ink: #f0c668;
   --warn-wash: #33290f;
 
-  --track: #2f2f3d;
+  --track: #26352d;
 
-  /* Shadows vanish on dark backgrounds, so depth comes from a faint edge instead. */
   --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --shadow-hero: 0 14px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.07);
   --shadow-tile: 0 0 0 1px rgb(255 255 255 / 0.07);
   --shadow-nav: 0 12px 32px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.07);
 }

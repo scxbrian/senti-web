@@ -153,27 +153,41 @@ function page(d, reconcileData) {
 
       ${reconciliationNotice(reconcileData)}
 
-      <div class="grid-cards">
-        <section class="card" aria-label="Total balance">
-          <div class="stat">
-            <div class="stat-head"><span class="tile">${icon("wallet")}</span><span>Total balance</span></div>
-            <div class="stat-value stat-value--hero num">${formatKES(d.total_balance_minor, { cents: false })}</div>
-            <div class="stat-foot">
-              <span>Across ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "account" : "accounts"}</span>
-            </div>
+      <section class="hero-card" aria-label="Total balance">
+        <div class="hero-top">
+          <div>
+            <span class="hero-label">Available balance</span>
+            <div class="hero-value num">${formatKES(d.total_balance_minor, { cents: false })}</div>
           </div>
-        </section>
+          <span class="hero-pill">
+            ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "wallet" : "wallets"}
+          </span>
+        </div>
 
-        <section class="card" aria-label="Total saved">
-          <div class="stat">
-            <div class="stat-head"><span class="tile">${icon("wallet")}</span><span>Total saved</span></div>
-            <div class="stat-value stat-value--hero num">${formatKES(d.total_saved_minor ?? 0, { cents: false })}</div>
-            <div class="stat-foot">
-              <span>Across ${savingsAccounts.length} savings ${savingsAccounts.length === 1 ? "account" : "accounts"}</span>
-            </div>
-          </div>
-        </section>
-      </div>
+        <div class="hero-actions" role="group" aria-label="Quick actions">
+          <button type="button" class="hero-action" data-qa="add">
+            <span class="hero-tile">${icon("plus")}</span>
+            <span>Add</span>
+          </button>
+          <button type="button" class="hero-action" data-qa="transfer">
+            <span class="hero-tile">${icon("transfer")}</span>
+            <span>Transfer</span>
+          </button>
+          <a class="hero-action" href="#scan">
+            <span class="hero-tile">${icon("camera")}</span>
+            <span>Scan</span>
+          </a>
+          <a class="hero-action" href="#insights">
+            <span class="hero-tile">${icon("chart")}</span>
+            <span>Insights</span>
+          </a>
+        </div>
+
+        <div class="hero-foot">
+          <span>Total saved (${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"})</span>
+          <strong class="num">${formatKES(d.total_saved_minor ?? 0, { cents: false })}</strong>
+        </div>
+      </section>
 
       <section class="strip" tabindex="0" aria-label="This period">
         ${statCard({
@@ -190,34 +204,11 @@ function page(d, reconcileData) {
         })}
       </section>
 
-      ${quickActions()}
-
       <div class="grid-cards">
         ${accountsCard(d.accounts)}
         ${recentCard(d.recent_transactions)}
       </div>
     </div>
-  `;
-}
-function quickActions() {
-  return html`
-    <section class="card" aria-labelledby="qa-title">
-      <div class="card-head"><h2 id="qa-title" class="card-title">Quick actions</h2></div>
-      <div class="actions">
-        <button type="button" class="action" data-qa="add">
-          <span class="tile">${icon("plus")}</span><span>Add</span>
-        </button>
-        <a class="action" href="#scan">
-          <span class="tile">${icon("camera")}</span><span>Scan</span>
-        </a>
-        <button type="button" class="action" data-qa="transfer">
-          <span class="tile">${icon("transfer")}</span><span>Transfer</span>
-        </button>
-        <a class="action" href="#onboarding">
-          <span class="tile">${icon("message")}</span><span>Sync Setup</span>
-        </a>
-      </div>
-    </section>
   `;
 }
 
