@@ -2,7 +2,7 @@
    Nothing here is secret: everything in a static site is public. */
 window.FINANCE_CONFIG = {
   // Single place to rename the app across titles, hero banners, and navigation.
-  appName: "Senti",
+  appName: "SyncHela",
   appTagline: "Personal finance built for Kenya.",
 
   // "same-origin": the page's own host forwards /api to the server (see vercel.json). This is
