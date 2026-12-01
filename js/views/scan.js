@@ -30,7 +30,7 @@ function loadTesseract() {
   return tesseractPromise;
 }
 
-async function downscaleToDataUrl(file, maxDim = 1200, quality = 0.85) {
+async function downscaleToDataUrl(file, maxDim = 1000, quality = 0.82) {
   if (typeof createImageBitmap !== "function") return null;
 
   let bitmap = null;
@@ -52,6 +52,37 @@ async function downscaleToDataUrl(file, maxDim = 1200, quality = 0.85) {
     canvas.width = 0;
     canvas.height = 0;
     return dataUrl;
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close?.();
+  }
+}
+
+async function buildOcrCanvas(file) {
+  if (typeof createImageBitmap !== "function") return null;
+
+  let bitmap = null;
+  try {
+    bitmap = await createImageBitmap(file);
+    // Focus on central receipt column to reduce dark background noise
+    const sx = Math.round(bitmap.width * 0.2);
+    const sy = Math.round(bitmap.height * 0.08);
+    const sw = Math.max(1, Math.round(bitmap.width * 0.6));
+    const sh = Math.max(1, Math.round(bitmap.height * 0.84));
+
+    const targetW = Math.min(1400, sw);
+    const targetH = Math.max(1, Math.round((sh / sw) * targetW));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+
+    const ctx = canvas.getContext("2d", { willReadFrequently: false });
+    if (!ctx) return null;
+    ctx.filter = "grayscale(1) contrast(1.45)";
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    return canvas;
   } catch {
     return null;
   } finally {
@@ -246,7 +277,6 @@ export function render(outlet) {
   const manualBtn = outlet.querySelector("#receipt-manual-btn");
 
   let detectedQr = null;
-  let thumbDataUrl = null;
   let lastParsed = null;
   let matchedTx = null;
 
@@ -319,7 +349,6 @@ export function render(outlet) {
     if (!file) return;
 
     detectedQr = null;
-    thumbDataUrl = null;
     lastParsed = null;
     matchedTx = null;
     matchBox.hidden = true;
@@ -327,9 +356,9 @@ export function render(outlet) {
     summaryEl.textContent = "Reading receipt image & QR code…";
     summaryEl.hidden = false;
 
-    thumbDataUrl = await downscaleToDataUrl(file);
-    if (thumbDataUrl) {
-      preview.src = thumbDataUrl;
+    const thumbUrl = await downscaleToDataUrl(file);
+    if (thumbUrl) {
+      preview.src = thumbUrl;
       preview.hidden = false;
     } else {
       preview.removeAttribute("src");
@@ -338,24 +367,36 @@ export function render(outlet) {
 
     detectedQr = await detectQrFromFile(file);
 
+    let ocrError = null;
+    const ocrCanvas = await buildOcrCanvas(file);
     try {
       summaryEl.textContent = detectedQr
         ? "KRA QR detected — reading receipt text with OCR…"
         : "Running OCR on receipt image…";
-      const ocrText = await runReceiptOcr(thumbDataUrl || file);
+      const ocrText = await runReceiptOcr(ocrCanvas || thumbUrl || file);
       if (ocrText) {
         rawTextEl.value = ocrText;
       } else if (detectedQr) {
         rawTextEl.value = detectedQr;
       }
-    } catch {
+    } catch (err) {
+      ocrError = err?.message || "OCR failed";
       if (detectedQr && !rawTextEl.value.trim()) {
         rawTextEl.value = detectedQr;
+      }
+    } finally {
+      if (ocrCanvas) {
+        ocrCanvas.width = 0;
+        ocrCanvas.height = 0;
       }
     }
 
     try {
-      await analyzeReceipt();
+      const parsed = await analyzeReceipt();
+      if (!parsed && ocrError) {
+        summaryEl.textContent = `${ocrError} — paste receipt text above or tap 'Open blank expense form'.`;
+        summaryEl.hidden = false;
+      }
     } catch (err) {
       summaryEl.textContent =
         err?.message || "Could not parse receipt details. Edit text above or enter manually.";
