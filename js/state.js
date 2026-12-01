@@ -1,9 +1,19 @@
 import { currentMonth } from "./lib/dates.js";
 
+function todayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 const state = {
-  month: currentMonth(),   // the month the user is looking at
-  connection: "unknown",   // unknown | online | offline | unconfigured | mock
-  user: null,              // the signed-in person, or null
+  month: currentMonth(),      // "YYYY-MM"
+  granularity: "month",       // "day" | "week" | "month" | "year" | "all"
+  anchorDate: todayISO(),     // "YYYY-MM-DD"
+  connection: "unknown",      // unknown | online | offline | unconfigured | mock
+  user: null,                 // the signed-in person, or null
 };
 
 const listeners = new Set();
