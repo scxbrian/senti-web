@@ -30,13 +30,12 @@ function shiftDays(iso, deltaDays) {
   return toISO(dt);
 }
 
-function formatStepperLabel(state) {
+export function formatPeriodLabel(state) {
   const gran = state.granularity || "month";
   if (gran === "all") return "All time";
 
   if (gran === "year") {
-    const year = (state.month || "").slice(0, 4) || String(parseDate(state.anchorDate).getFullYear());
-    return year;
+    return (state.month || "").slice(0, 4) || String(parseDate(state.anchorDate).getFullYear());
   }
 
   if (gran === "month") {
@@ -50,7 +49,7 @@ function formatStepperLabel(state) {
     return dt.toLocaleDateString("en-KE", { weekday: "long" });
   }
 
-  // "week" — compact label until week format is finalized
+  // "week" — compact label until exact week display format is chosen
   const dt = parseDate(state.anchorDate);
   const start = new Date(dt);
   start.setDate(dt.getDate() - dt.getDay());
@@ -58,7 +57,7 @@ function formatStepperLabel(state) {
   return `Wk · ${shortDay}`;
 }
 
-function stepGranularity(state, dir) {
+export function stepGranularity(state, dir) {
   const gran = state.granularity || "month";
   if (gran === "month") {
     const nextMonth = shiftMonth(state.month || currentMonth(), dir);
@@ -81,12 +80,62 @@ function stepGranularity(state, dir) {
   return {};
 }
 
-export function mountMonthNav(el) {
+export function mountPeriodStepper(el) {
+  if (!el) return () => {};
+
   const paint = (state) => {
     const gran = state.granularity || "month";
     const isAll = gran === "all";
     const atLatestMonth = (state.month || currentMonth()) >= currentMonth() && gran === "month";
 
+    setHTML(
+      el,
+      html`
+        <div class="month-nav" role="group" aria-label="Period navigation">
+          <button
+            type="button"
+            class="icon-btn"
+            data-step="-1"
+            aria-label="Previous"
+            ${isAll ? "disabled" : ""}
+          >${icon("chevron-left")}</button>
+          <span class="month-label" aria-live="polite">${formatPeriodLabel(state)}</span>
+          <button
+            type="button"
+            class="icon-btn"
+            data-step="1"
+            aria-label="Next"
+            ${isAll || atLatestMonth ? "disabled" : ""}
+          >${icon("chevron-right")}</button>
+        </div>
+      `,
+    );
+  };
+
+  const onClick = (event) => {
+    const button = event.target.closest("[data-step]");
+    if (!button || button.disabled) return;
+    setState(stepGranularity(getState(), Number(button.dataset.step)));
+  };
+
+  paint(getState());
+  el.addEventListener("click", onClick);
+  const unsubscribe = subscribe((_state, changed) => {
+    if (changed.includes("month") || changed.includes("granularity") || changed.includes("anchorDate")) {
+      paint(getState());
+    }
+  });
+
+  return () => {
+    el.removeEventListener("click", onClick);
+    unsubscribe();
+    el.textContent = "";
+  };
+}
+
+export function mountMonthNav(el) {
+  const paint = (state) => {
+    const gran = state.granularity || "month";
     setHTML(
       el,
       html`
@@ -99,32 +148,9 @@ export function mountMonthNav(el) {
               )}
             </select>
           </label>
-          <div class="month-nav" role="group" aria-label="Period navigation">
-            <button
-              type="button"
-              class="icon-btn"
-              data-step="-1"
-              aria-label="Previous"
-              ${isAll ? "disabled" : ""}
-            >${icon("chevron-left")}</button>
-            <span class="month-label" aria-live="polite">${formatStepperLabel(state)}</span>
-            <button
-              type="button"
-              class="icon-btn"
-              data-step="1"
-              aria-label="Next"
-              ${isAll || atLatestMonth ? "disabled" : ""}
-            >${icon("chevron-right")}</button>
-          </div>
         </div>
       `,
     );
-  };
-
-  const onClick = (event) => {
-    const button = event.target.closest("[data-step]");
-    if (!button || button.disabled) return;
-    setState(stepGranularity(getState(), Number(button.dataset.step)));
   };
 
   const onChange = (event) => {
@@ -134,16 +160,14 @@ export function mountMonthNav(el) {
   };
 
   paint(getState());
-  el.addEventListener("click", onClick);
   el.addEventListener("change", onChange);
   const unsubscribe = subscribe((_state, changed) => {
-    if (changed.includes("month") || changed.includes("granularity") || changed.includes("anchorDate")) {
+    if (changed.includes("granularity")) {
       paint(getState());
     }
   });
 
   return () => {
-    el.removeEventListener("click", onClick);
     el.removeEventListener("change", onChange);
     unsubscribe();
     el.textContent = "";

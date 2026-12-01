@@ -2,7 +2,7 @@ import { api, isAbort } from "../api/client.js";
 import { getState } from "../state.js";
 import { $, html, setHTML } from "../lib/dom.js";
 import { formatKES, parseKES } from "../lib/money.js";
-import { formatMonth, formatRange } from "../lib/dates.js";
+import { formatRange } from "../lib/dates.js";
 import { icon } from "../components/icon.js";
 import { statCard } from "../components/stat-card.js";
 import { transactionRow } from "../components/transaction-row.js";
@@ -10,6 +10,7 @@ import { notice } from "../components/notice.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { openTxDetailSheet } from "../components/tx-detail-sheet.js";
 import { showToast } from "../components/toast.js";
+import { mountPeriodStepper } from "../components/month-nav.js";
 
 const ACCOUNT_ICONS = { mpesa: "phone", bank: "bank", cash: "cash", savings: "wallet" };
 
@@ -33,6 +34,9 @@ export async function render(outlet, { signal }) {
   if (signal.aborted) return;
 
   setHTML(outlet, page(data, reconcileData));
+
+  const unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
+signal.addEventListener("abort", unmountStepper, { once: true });
 
   const reload = () => render(outlet, { signal });
   const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
@@ -149,7 +153,7 @@ function page(d, reconcileData) {
 
   return html`
     <div class="stack">
-      <p class="eyebrow">${formatMonth(d.month)} · ${formatRange(d.period.from, d.period.to)}</p>
+      <div id="overview-period-stepper" class="overview-period-row"></div>
 
       ${reconciliationNotice(reconcileData)}
 

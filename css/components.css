@@ -1009,6 +1009,11 @@ body[data-auth="out"] .content {
   outline-offset: 2px;
 }
 
+.overview-period-row {
+  display: flex;
+  align-items: center;
+}
+
 .month-nav {
   display: inline-flex;
   align-items: center;
@@ -1016,14 +1021,13 @@ body[data-auth="out"] .content {
 }
 
 .month-label {
-  min-width: 5.5rem;
+  min-width: 4.5rem;
   padding: 0 var(--s-1);
   text-align: center;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 700;
   white-space: nowrap;
 }
-
 /* ---------- Ledger ---------- */
 
 .filters {
