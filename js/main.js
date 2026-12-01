@@ -138,15 +138,26 @@ function setupNavScrollBehavior() {
   const sidebar = document.querySelector(".sidebar");
   if (!sidebar) return;
 
+  const FADE_DISTANCE = 140;
+  const START_THRESHOLD = 24;
+  let progress = 0;
   let lastY = Math.max(0, window.scrollY || window.pageYOffset || 0);
   let ticking = false;
+
+  const setProgress = (next) => {
+    const clamped = Math.max(0, Math.min(1, next));
+    if (Math.abs(clamped - progress) < 0.005 && clamped !== 0 && clamped !== 1) return;
+    progress = clamped;
+    sidebar.style.setProperty("--nav-progress", progress.toFixed(3));
+    sidebar.style.pointerEvents = progress > 0.85 ? "none" : "auto";
+  };
 
   const isZoomed = () => Boolean(window.visualViewport && window.visualViewport.scale > 1.05);
 
   const onScroll = () => {
     ticking = false;
     if (window.innerWidth >= 900) {
-      sidebar.classList.remove("sidebar--hidden");
+      setProgress(0);
       lastY = Math.max(0, window.scrollY || window.pageYOffset || 0);
       return;
     }
@@ -155,15 +166,18 @@ function setupNavScrollBehavior() {
 
     const currentY = Math.max(0, window.scrollY || window.pageYOffset || 0);
     const delta = currentY - lastY;
-    if (Math.abs(delta) < 6) return;
+    lastY = currentY;
 
-    if (delta > 0 && currentY > 48) {
-      sidebar.classList.add("sidebar--hidden");
-    } else if (delta < 0) {
-      sidebar.classList.remove("sidebar--hidden");
+    if (currentY <= START_THRESHOLD && delta < 0) {
+      setProgress(0);
+      return;
     }
 
-    lastY = currentY;
+    if (delta > 0 && currentY > START_THRESHOLD) {
+      setProgress(progress + delta / FADE_DISTANCE);
+    } else if (delta < 0) {
+      setProgress(progress + delta / FADE_DISTANCE);
+    }
   };
 
   window.addEventListener("scroll", () => {
@@ -174,7 +188,7 @@ function setupNavScrollBehavior() {
   }, { passive: true });
 
   window.visualViewport?.addEventListener("resize", () => {
-    if (isZoomed()) sidebar.classList.remove("sidebar--hidden");
+    if (isZoomed()) setProgress(0);
   });
 }
 

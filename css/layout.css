@@ -64,11 +64,12 @@
   border-radius: var(--r-pill);
   background: var(--surface);
   box-shadow: var(--shadow-nav);
-  transform: translate3d(0, 0, 0);
-  transition: transform 0.2s ease;
-  will-change: transform;
+  --nav-progress: 0;
+  opacity: calc(1 - var(--nav-progress));
+  transform: translate3d(0, calc(var(--nav-progress) * (100% + var(--s-4))), 0);
+  will-change: transform, opacity;
+  pointer-events: auto;
 }
-
 .sidebar.sidebar--hidden {
   transform: translate3d(0, calc(100% + var(--s-6) + env(safe-area-inset-bottom, 0px)), 0);
 }
