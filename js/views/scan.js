@@ -34,33 +34,34 @@ async function downscaleToDataUrl(file, maxDim = 960, quality = 0.78) {
 }
 
 async function detectQrFromFile(file) {
-  if (!("BarcodeDetector" in window) || typeof createImageBitmap !== "function") {
-    return null;
-  }
-
+  if (typeof createImageBitmap !== "function") return null;
   const maxDim = 1280;
   let bitmap = null;
-
   try {
     bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
-
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-
-    const ctx = canvas.getContext("2d", { willReadFrequently: false });
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
     ctx.drawImage(bitmap, 0, 0, width, height);
-
-    const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-    const codes = await detector.detect(canvas);
-
-    canvas.width = 0;
-    canvas.height = 0;
-    return codes?.[0]?.rawValue || null;
+    if ("BarcodeDetector" in window) {
+      try {
+        const codes = await new window.BarcodeDetector({ formats: ["qr_code"] }).detect(canvas);
+        if (codes?.[0]?.rawValue) return codes[0].rawValue;
+      } catch {
+        /* fall through to jsQR */
+      }
+    }
+    if (window.jsQR) {
+      const img = ctx.getImageData(0, 0, width, height);
+      const hit = window.jsQR(img.data, width, height, { inversionAttempts: "attemptBoth" });
+      if (hit?.data) return hit.data;
+    }
+    return null;
   } catch {
     return null;
   } finally {
