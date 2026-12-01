@@ -5,6 +5,7 @@ import { formatKES } from "../lib/money.js";
 import { formatMonth, formatRange } from "../lib/dates.js";
 import { icon } from "../components/icon.js";
 import { notice } from "../components/notice.js";
+import { computeScores } from "./scores.js";
 
 async function fetchAllMonthTransactions(month, signal) {
   const limit = 200;
@@ -141,6 +142,8 @@ function page(overview, txs) {
         </div>
       </section>
 
+      ${scoresSection(computeScores(overview, txs))}
+
       ${txs.length === 0
         ? notice({
             title: "No activity in this month yet",
@@ -171,5 +174,47 @@ function page(overview, txs) {
             </section>
           `}
     </div>
+  `;
+}
+
+function scoreGrade(score) {
+  if (score >= 80) return "Strong";
+  if (score >= 60) return "Steady";
+  if (score >= 40) return "Watch";
+  return "Tight";
+}
+
+function scoresSection(s) {
+  return html`
+    <section class="card stack" aria-labelledby="ins-score-title">
+      <div class="card-head">
+        <h2 id="ins-score-title" class="card-title">Ledger score</h2>
+        <span class="amount num">${s.overall} / 100 · ${scoreGrade(s.overall)}</span>
+      </div>
+      <div class="grid-cards">
+        <div class="stack">
+          <div class="insight-bar-top">
+            <span class="row-title">Savings score</span>
+            <span class="amount num">${s.savingsScore} / 100</span>
+          </div>
+          <div class="insight-track"><div class="insight-fill" style="width: ${s.savingsScore}%"></div></div>
+          <span class="row-meta">
+            ${s.savingsRatePct !== null
+              ? `${s.savingsRatePct}% retained · ${formatKES(s.saved_minor, { sign: true, cents: false })}`
+              : "Record income to measure savings rate"}
+          </span>
+        </div>
+        <div class="stack">
+          <div class="insight-bar-top">
+            <span class="row-title">Spend discipline</span>
+            <span class="amount num">${s.spendScore} / 100</span>
+          </div>
+          <div class="insight-track"><div class="insight-fill" style="width: ${s.spendScore}%"></div></div>
+          <span class="row-meta">
+            ${s.categorisedPct}% categorised${s.uncategorised > 0 ? ` (${s.uncategorised} uncategorised)` : ""}
+          </span>
+        </div>
+      </div>
+    </section>
   `;
 }

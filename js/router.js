@@ -10,10 +10,10 @@ export const routes = {
   ledger:     { title: "Ledger",     months: true,  load: () => import("./views/ledger.js") },
   scan:       { title: "Scan",                      load: () => import("./views/scan.js") },
   insights:   { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
-  scores:     { title: "Scores",     months: true,  load: () => import("./views/scores.js") },
+  scores:     { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
+  categories: { title: "Categories",                load: () => import("./views/categories.js") },
   account:    { title: "Account",                    load: () => import("./views/account.js") },
 };
-
 const DEFAULT_ROUTE = "overview";
 
 export function isOnboardingPending(user) {
