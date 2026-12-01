@@ -4,33 +4,7 @@ import { formatKES, toMinor } from "../lib/money.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { showToast } from "../components/toast.js";
 
-const TESSERACT_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-let tesseractPromise = null;
-
-function loadTesseract() {
-  if (window.Tesseract?.recognize) return Promise.resolve(window.Tesseract);
-  if (tesseractPromise) return tesseractPromise;
-
-  tesseractPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${TESSERACT_CDN}"]`);
-    if (existing) {
-      existing.addEventListener("load", () => resolve(window.Tesseract), { once: true });
-      existing.addEventListener("error", () => reject(new Error("Failed to load OCR engine")), { once: true });
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = TESSERACT_CDN;
-    script.async = true;
-    script.onload = () => resolve(window.Tesseract);
-    script.onerror = () => reject(new Error("Failed to load OCR engine"));
-    document.head.appendChild(script);
-  });
-
-  return tesseractPromise;
-}
-
-async function downscaleToDataUrl(file, maxDim = 1000, quality = 0.82) {
+async function downscaleToDataUrl(file, maxDim = 960, quality = 0.78) {
   if (typeof createImageBitmap !== "function") return null;
 
   let bitmap = null;
@@ -52,37 +26,6 @@ async function downscaleToDataUrl(file, maxDim = 1000, quality = 0.82) {
     canvas.width = 0;
     canvas.height = 0;
     return dataUrl;
-  } catch {
-    return null;
-  } finally {
-    bitmap?.close?.();
-  }
-}
-
-async function buildOcrCanvas(file) {
-  if (typeof createImageBitmap !== "function") return null;
-
-  let bitmap = null;
-  try {
-    bitmap = await createImageBitmap(file);
-    // Focus on central receipt column to reduce dark background noise
-    const sx = Math.round(bitmap.width * 0.2);
-    const sy = Math.round(bitmap.height * 0.08);
-    const sw = Math.max(1, Math.round(bitmap.width * 0.6));
-    const sh = Math.max(1, Math.round(bitmap.height * 0.84));
-
-    const targetW = Math.min(1400, sw);
-    const targetH = Math.max(1, Math.round((sh / sw) * targetW));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = targetW;
-    canvas.height = targetH;
-
-    const ctx = canvas.getContext("2d", { willReadFrequently: false });
-    if (!ctx) return null;
-    ctx.filter = "grayscale(1) contrast(1.45)";
-    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, targetW, targetH);
-    return canvas;
   } catch {
     return null;
   } finally {
@@ -123,14 +66,6 @@ async function detectQrFromFile(file) {
   } finally {
     bitmap?.close?.();
   }
-}
-
-async function runReceiptOcr(source) {
-  if (!source) return "";
-  const Tesseract = await loadTesseract();
-  if (!Tesseract?.recognize) return "";
-  const result = await Tesseract.recognize(source, "eng");
-  return (result?.data?.text || "").trim();
 }
 
 function normalizeReceipt(rawRes) {
@@ -231,9 +166,9 @@ export function render(outlet) {
           <img id="receipt-preview" alt="Selected receipt" class="receipt-preview" hidden>
 
           <label class="field">
-            <span>Receipt text or KRA QR link (optional)</span>
+            <span>Receipt text or KRA QR link</span>
             <textarea id="receipt-raw-text" class="input" rows="4"
-              placeholder="Auto-filled from QR code or receipt OCR, or paste receipt lines…"></textarea>
+              placeholder="Auto-filled if a QR code is detected, or paste receipt lines / KRA URL…"></textarea>
           </label>
 
           <div id="receipt-summary" class="notice" hidden></div>
@@ -307,7 +242,7 @@ export function render(outlet) {
 
     if (!parsed) {
       summaryEl.textContent =
-        "No receipt fields extracted yet. Edit the text above or tap 'Open blank expense form'.";
+        "No receipt fields parsed yet — paste receipt lines or a KRA link above, or tap 'Open blank expense form'.";
       summaryEl.hidden = false;
       matchBox.hidden = true;
       matchedTx = null;
@@ -353,8 +288,6 @@ export function render(outlet) {
     matchedTx = null;
     matchBox.hidden = true;
     label.textContent = file.name;
-    summaryEl.textContent = "Reading receipt image & QR code…";
-    summaryEl.hidden = false;
 
     const thumbUrl = await downscaleToDataUrl(file);
     if (thumbUrl) {
@@ -366,40 +299,20 @@ export function render(outlet) {
     }
 
     detectedQr = await detectQrFromFile(file);
-
-    let ocrError = null;
-    const ocrCanvas = await buildOcrCanvas(file);
-    try {
-      summaryEl.textContent = detectedQr
-        ? "KRA QR detected — reading receipt text with OCR…"
-        : "Running OCR on receipt image…";
-      const ocrText = await runReceiptOcr(ocrCanvas || thumbUrl || file);
-      if (ocrText) {
-        rawTextEl.value = ocrText;
-      } else if (detectedQr) {
+    if (detectedQr) {
+      if (!rawTextEl.value.trim()) {
         rawTextEl.value = detectedQr;
       }
-    } catch (err) {
-      ocrError = err?.message || "OCR failed";
-      if (detectedQr && !rawTextEl.value.trim()) {
-        rawTextEl.value = detectedQr;
-      }
-    } finally {
-      if (ocrCanvas) {
-        ocrCanvas.width = 0;
-        ocrCanvas.height = 0;
-      }
-    }
-
-    try {
-      const parsed = await analyzeReceipt();
-      if (!parsed && ocrError) {
-        summaryEl.textContent = `${ocrError} — paste receipt text above or tap 'Open blank expense form'.`;
+      showToast("QR code detected — parsing receipt…");
+      try {
+        await analyzeReceipt();
+      } catch (err) {
+        summaryEl.textContent = err?.message || "Could not parse QR code.";
         summaryEl.hidden = false;
       }
-    } catch (err) {
+    } else {
       summaryEl.textContent =
-        err?.message || "Could not parse receipt details. Edit text above or enter manually.";
+        "No QR code read from this photo — paste receipt lines or KRA link above, or tap 'Open blank expense form'.";
       summaryEl.hidden = false;
     }
   });
@@ -438,7 +351,7 @@ export function render(outlet) {
     try {
       const parsed = lastParsed || (await analyzeReceipt().catch(() => null));
       if (!parsed) {
-        showToast("No receipt details extracted yet — add receipt text or open blank form.");
+        showToast("Paste receipt text or a KRA link first, or tap 'Open blank expense form'.");
         return;
       }
       openPrefilledSheet(parsed);
