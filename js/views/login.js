@@ -14,6 +14,19 @@ function appName() {
   return window.FINANCE_CONFIG?.appName || "SyncHela";
 }
 
+function readOAuthErrorFromHash() {
+  const hash = window.location.hash || "";
+  const qIndex = hash.indexOf("?");
+  if (qIndex === -1) return null;
+  const params = new URLSearchParams(hash.slice(qIndex + 1));
+  const err = params.get("oauth_error");
+  if (!err) return null;
+
+  const cleanHash = hash.slice(0, qIndex);
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${cleanHash}`);
+  return decodeURIComponent(err).replace(/\+/g, " ");
+}
+
 function triggerOAuth(provider) {
   const rawBase = (window.FINANCE_CONFIG?.apiBase || "").trim().replace(/\/+$/, "");
   if (!rawBase) {
@@ -171,6 +184,11 @@ export function render(outlet) {
   const passwordInput = form.elements.password;
   const togglePwdBtn = outlet.querySelector("#toggle-password");
 
+  const oauthError = readOAuthErrorFromHash();
+  if (oauthError) {
+    showToast(`Sign-in failed: ${oauthError}`);
+  }
+
   useEmailPill.addEventListener("click", () => {
     emailDrawer.showModal();
     useEmailPill.setAttribute("aria-expanded", "true");
@@ -190,9 +208,19 @@ export function render(outlet) {
     ["#oauth-google", "google"],
     ["#oauth-apple", "apple"],
   ]) {
-    outlet.querySelector(id)?.addEventListener("click", () => {
+    const btn = outlet.querySelector(id);
+    btn?.addEventListener("click", () => {
+      const labelSpan = btn.lastElementChild;
+      const originalText = labelSpan?.textContent || "";
+      btn.disabled = true;
+      if (labelSpan) labelSpan.textContent = "Redirecting…";
+
       const msg = triggerOAuth(provider);
-      if (msg) showToast(msg);
+      if (msg) {
+        btn.disabled = false;
+        if (labelSpan) labelSpan.textContent = originalText;
+        showToast(msg);
+      }
     });
   }
 
