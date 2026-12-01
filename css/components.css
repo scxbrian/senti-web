@@ -186,6 +186,7 @@
 /* ---------- Connection status ---------- */
 
 .conn {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
