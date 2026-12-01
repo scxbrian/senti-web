@@ -1,10 +1,10 @@
 import { html, setHTML } from "../lib/dom.js";
 import { api } from "../api/client.js";
-import { formatKES } from "../lib/money.js";
+import { formatKES, toMinor } from "../lib/money.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { showToast } from "../components/toast.js";
 
-async function downscaleToDataUrl(file, maxDim = 960, quality = 0.78) {
+async function downscaleToDataUrl(file, maxDim = 1024, quality = 0.82) {
   if (typeof createImageBitmap !== "function") return null;
 
   let bitmap = null;
@@ -68,6 +68,38 @@ async function detectQrFromFile(file) {
   }
 }
 
+function normalizeReceipt(rawRes) {
+  const r = rawRes?.receipt || rawRes?.data || rawRes;
+  if (!r || typeof r !== "object") return null;
+
+  let totalMinor = Number(r.total_minor ?? r.amount_minor ?? 0) || 0;
+  if (!totalMinor && r.total != null) {
+    totalMinor = toMinor(String(r.total));
+  }
+
+  let vatMinor = Number(r.vat_minor ?? r.tax_minor ?? 0) || 0;
+  if (!vatMinor && (r.vat != null || r.tax != null)) {
+    vatMinor = toMinor(String(r.vat ?? r.tax));
+  }
+
+  const merchant = String(r.merchant || r.merchant_name || r.payee || r.vendor || "").trim();
+  const occurredOn = String(r.occurred_on || r.date || r.receipt_date || "").slice(0, 10);
+  const invoiceNumber = String(r.invoice_number || r.receipt_number || r.ref || "").trim();
+  const qrUrl = String(r.qr_url || "").trim();
+
+  const hasAny = Boolean(merchant || totalMinor || occurredOn || invoiceNumber || qrUrl);
+  if (!hasAny) return null;
+
+  return {
+    merchant,
+    total_minor: totalMinor,
+    vat_minor: vatMinor,
+    occurred_on: occurredOn,
+    invoice_number: invoiceNumber,
+    qr_url: qrUrl,
+  };
+}
+
 function buildReceiptNote(parsed) {
   const noteParts = [];
   if (parsed?.invoice_number) noteParts.push(`Invoice: ${parsed.invoice_number}`);
@@ -91,7 +123,6 @@ async function findMatchingTransaction(parsed) {
       .split(/\s+/)
       .filter((w) => w.length >= 3);
 
-    // 1. Exact amount + same date (strongest match)
     let match = txs.find(
       (t) =>
         (t.kind === "expense" || t.kind === "fee") &&
@@ -99,7 +130,6 @@ async function findMatchingTransaction(parsed) {
         (!targetDate || String(t.occurred_at || "").slice(0, 10) === targetDate),
     );
 
-    // 2. Fallback: exact amount + merchant keyword overlap
     if (!match && merchantWords.length > 0) {
       match = txs.find((t) => {
         if (t.kind !== "expense" && t.kind !== "fee") return false;
@@ -155,9 +185,14 @@ export function render(outlet) {
             </div>
           </div>
 
-          <button type="button" id="receipt-log-btn" class="btn btn-primary btn-block">
-            Extract &amp; review expense
-          </button>
+          <div class="stack">
+            <button type="button" id="receipt-log-btn" class="btn btn-primary btn-block">
+              Extract &amp; review expense
+            </button>
+            <button type="button" id="receipt-manual-btn" class="chip-btn">
+              Open blank expense form
+            </button>
+          </div>
         </section>
       </div>
     `,
@@ -174,8 +209,10 @@ export function render(outlet) {
   const matchAttachBtn = outlet.querySelector("#match-attach-btn");
   const matchNewBtn = outlet.querySelector("#match-new-btn");
   const logBtn = outlet.querySelector("#receipt-log-btn");
+  const manualBtn = outlet.querySelector("#receipt-manual-btn");
 
   let detectedQr = null;
+  let thumbDataUrl = null;
   let lastParsed = null;
   let matchedTx = null;
 
@@ -189,29 +226,53 @@ export function render(outlet) {
     });
   }
 
-  async function analyzeReceipt() {
+  async function requestReceiptParse() {
     const rawText = rawTextEl.value.trim();
-    if (!detectedQr && !rawText) return null;
+    if (!detectedQr && !rawText && !thumbDataUrl) return null;
 
-    const parsed = await api.post("/import/receipt", {
-      qr_text: detectedQr || null,
-      raw_text: rawText || null,
-    });
+    let rawRes = null;
+    try {
+      rawRes = await api.post("/import/receipt", {
+        qr_text: detectedQr || null,
+        raw_text: rawText || null,
+        image_data_url: thumbDataUrl || null,
+      });
+    } catch {
+      if (!thumbDataUrl) return null;
+      const fd = new FormData();
+      if (detectedQr) fd.append("qr_text", detectedQr);
+      if (rawText) fd.append("raw_text", rawText);
+      const blobRes = await fetch(thumbDataUrl);
+      const blob = await blobRes.blob();
+      fd.append("file", blob, "receipt.jpg");
+      rawRes = await api.upload("/import/receipt", fd);
+    }
+
+    return normalizeReceipt(rawRes);
+  }
+
+  async function analyzeReceipt() {
+    const parsed = await requestReceiptParse();
     lastParsed = parsed;
+
+    if (!parsed) {
+      summaryEl.textContent =
+        "No receipt fields extracted yet. Paste KRA QR link/receipt text above or tap 'Open blank expense form'.";
+      summaryEl.hidden = false;
+      matchBox.hidden = true;
+      matchedTx = null;
+      return null;
+    }
 
     const parts = [];
     if (parsed.merchant) parts.push(`Merchant: ${parsed.merchant}`);
     if (parsed.total_minor) parts.push(`Total: ${formatKES(parsed.total_minor)}`);
     if (parsed.vat_minor) parts.push(`VAT: ${formatKES(parsed.vat_minor)}`);
+    if (parsed.occurred_on) parts.push(`Date: ${parsed.occurred_on}`);
     if (parsed.invoice_number) parts.push(`Ref: ${parsed.invoice_number}`);
 
-    if (parts.length > 0) {
-      summaryEl.textContent = parts.join(" · ");
-      summaryEl.hidden = false;
-    } else {
-      summaryEl.textContent = "Receipt read, but no total or merchant was extracted. You can fill in the details below.";
-      summaryEl.hidden = false;
-    }
+    summaryEl.textContent = parts.join(" · ");
+    summaryEl.hidden = false;
 
     matchedTx = await findMatchingTransaction(parsed);
     if (matchedTx) {
@@ -238,14 +299,17 @@ export function render(outlet) {
     if (!file) return;
 
     detectedQr = null;
+    thumbDataUrl = null;
     lastParsed = null;
     matchedTx = null;
     matchBox.hidden = true;
     label.textContent = file.name;
+    summaryEl.textContent = "Scanning receipt image…";
+    summaryEl.hidden = false;
 
-    const thumbUrl = await downscaleToDataUrl(file);
-    if (thumbUrl) {
-      preview.src = thumbUrl;
+    thumbDataUrl = await downscaleToDataUrl(file);
+    if (thumbDataUrl) {
+      preview.src = thumbDataUrl;
       preview.hidden = false;
     } else {
       preview.removeAttribute("src");
@@ -256,12 +320,13 @@ export function render(outlet) {
     if (detectedQr) {
       rawTextEl.value = detectedQr;
       showToast("KRA QR code detected.");
-      await analyzeReceipt().catch((err) => {
-        summaryEl.textContent = err?.message || "Could not parse KRA QR link.";
-        summaryEl.hidden = false;
-      });
-    } else {
-      summaryEl.textContent = "No QR code detected in image — paste the KRA link or receipt text below, or tap Extract to enter manually.";
+    }
+
+    try {
+      await analyzeReceipt();
+    } catch (err) {
+      summaryEl.textContent =
+        err?.message || "Could not extract receipt details. Paste text/QR link or enter manually.";
       summaryEl.hidden = false;
     }
   });
@@ -290,11 +355,19 @@ export function render(outlet) {
     openPrefilledSheet(lastParsed);
   });
 
+  manualBtn?.addEventListener("click", () => {
+    openEntrySheet({ kind: "expense" });
+  });
+
   logBtn.addEventListener("click", async () => {
     logBtn.disabled = true;
     logBtn.textContent = "Reading receipt…";
     try {
       const parsed = lastParsed || (await analyzeReceipt().catch(() => null));
+      if (!parsed) {
+        showToast("No receipt details found yet — add QR link/text or tap 'Open blank expense form'.");
+        return;
+      }
       openPrefilledSheet(parsed);
     } finally {
       logBtn.disabled = false;
