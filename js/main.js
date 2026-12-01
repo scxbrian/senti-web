@@ -134,6 +134,50 @@ function paintProfile(user) {
   avatarEl.textContent = (firstName[0] || "S").toUpperCase();
 }
 
+function setupNavScrollBehavior() {
+  const sidebar = document.querySelector(".sidebar");
+  if (!sidebar) return;
+
+  let lastY = Math.max(0, window.scrollY || window.pageYOffset || 0);
+  let ticking = false;
+
+  const isZoomed = () => Boolean(window.visualViewport && window.visualViewport.scale > 1.05);
+
+  const onScroll = () => {
+    ticking = false;
+    if (window.innerWidth >= 900) {
+      sidebar.classList.remove("sidebar--hidden");
+      lastY = Math.max(0, window.scrollY || window.pageYOffset || 0);
+      return;
+    }
+
+    if (isZoomed()) return;
+
+    const currentY = Math.max(0, window.scrollY || window.pageYOffset || 0);
+    const delta = currentY - lastY;
+    if (Math.abs(delta) < 6) return;
+
+    if (delta > 0 && currentY > 48) {
+      sidebar.classList.add("sidebar--hidden");
+    } else if (delta < 0) {
+      sidebar.classList.remove("sidebar--hidden");
+    }
+
+    lastY = currentY;
+  };
+
+  window.addEventListener("scroll", () => {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(onScroll);
+    }
+  }, { passive: true });
+
+  window.visualViewport?.addEventListener("resize", () => {
+    if (isZoomed()) sidebar.classList.remove("sidebar--hidden");
+  });
+}
+
 async function boot() {
   const appName = window.FINANCE_CONFIG?.appName || "SyncHela";
   const brandEl = document.querySelector(".brand-name");
@@ -141,6 +185,7 @@ async function boot() {
 
   bindConnectionStatus();
   setupIdleAutoLogout();
+  setupNavScrollBehavior();
 
   window.addEventListener("api:unauthorized", () => setState({ user: null }));
   const paintAuth = ({ user }) => {

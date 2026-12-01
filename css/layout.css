@@ -64,6 +64,13 @@
   border-radius: var(--r-pill);
   background: var(--surface);
   box-shadow: var(--shadow-nav);
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.2s ease;
+  will-change: transform;
+}
+
+.sidebar.sidebar--hidden {
+  transform: translate3d(0, calc(100% + var(--s-6) + env(safe-area-inset-bottom, 0px)), 0);
 }
 
 .brand,
