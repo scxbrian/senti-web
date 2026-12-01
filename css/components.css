@@ -1125,6 +1125,14 @@ body[data-auth="out"] .content {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-nav);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sheet::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 .sheet::backdrop {
@@ -1513,4 +1521,72 @@ body[data-view="onboarding"] .workspace {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-2);
   }
+}
+
+/* ---------- PDF Import provider search & background status ---------- */
+
+.provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 11rem;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--r-tile);
+  background: var(--surface-2);
+  scrollbar-width: none;
+}
+
+.provider-list::-webkit-scrollbar {
+  display: none;
+}
+
+.provider-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: calc(var(--r-tile) - 4px);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.provider-option:hover {
+  background: var(--surface);
+}
+
+.provider-option[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.provider-tag {
+  font-size: var(--fs-xs);
+  opacity: 0.72;
+}
+
+.file-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: var(--s-4);
+  border: 1.5px dashed var(--line);
+  border-radius: var(--r-tile);
+  background: var(--surface-2);
+  text-align: center;
+  cursor: pointer;
+}
+
+.file-drop input[type="file"] {
+  display: none;
 }
