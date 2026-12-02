@@ -197,7 +197,9 @@ function page(d, reconcileData) {
         </div>
       </section>
 
-      ${reconciliationNotice(reconcileData)}
+     ${reconciliationNotice(reconcileData)}
+
+      ${accountsCard(d.accounts)}
 
       <div class="overview-period-row">
         <div id="overview-period-granularity"></div>
@@ -220,10 +222,8 @@ function page(d, reconcileData) {
       </section>
 
       <div class="grid-cards">
-        ${accountsCard(d.accounts)}
         ${recentCard(d.recent_transactions)}
       </div>
-    </div>
   `;
 }
 
@@ -232,7 +232,7 @@ function accountsCard(accounts) {
     return notice({ title: "No accounts yet", body: "Accounts appear here as your transactions come in." });
   }
   return html`
-    <section class="card" aria-labelledby="acc-title">
+    <section class="card accounts-card" aria-labelledby="acc-title">
       <div class="card-head">
         <h2 id="acc-title" class="card-title">Accounts</h2>
         <span class="eyebrow">Tap to set balance</span>
