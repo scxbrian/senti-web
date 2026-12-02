@@ -33,6 +33,7 @@ export async function request(
   path,
   { method = "GET", query, body, signal, timeoutMs } = {},
 ) {
+  const { apiBase } = config();
   const effectiveTimeout = timeoutMs ?? (body instanceof FormData ? 120000 : 10000);
 
   if (mocksEnabled()) {
