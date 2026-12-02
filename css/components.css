@@ -1577,14 +1577,209 @@ body[data-view="onboarding"] .workspace {
   font-size: var(--fs-sm);
 }
 
-@media (min-width: 640px) {
-  .accounts-card .rows {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s-2);
-  }
+.hero-pill--btn {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
 }
 
+.hero-pill--btn:hover {
+  background: rgb(255 255 255 / 0.28);
+}
+
+/* ---------- Accounts 2x2 standalone tile grid ---------- */
+
+.accounts-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.accounts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: 0 2px;
+}
+
+.accounts-see-all {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.accounts-see-all:hover {
+  text-decoration: underline;
+}
+
+.accounts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.account-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 92px;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.account-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.account-tile.is-selected {
+  background: #121a16;
+  border-color: #121a16;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .account-tile.is-selected {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.account-tile-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.account-tile-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-wash);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.account-tile-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.account-tile-icon[data-type="mpesa"] {
+  background: var(--pos-wash);
+  color: var(--pos);
+}
+
+.account-tile-icon[data-type="bank"] {
+  background: #e0edff;
+  color: #2563eb;
+}
+
+.account-tile-icon[data-type="savings"] {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.account-tile-icon[data-type="cash"] {
+  background: #efe6ff;
+  color: #7c3aed;
+}
+
+:root[data-theme="dark"] .account-tile-icon[data-type="bank"] {
+  background: rgb(37 99 235 / 0.2);
+  color: #60a5fa;
+}
+
+:root[data-theme="dark"] .account-tile-icon[data-type="cash"] {
+  background: rgb(124 58 237 / 0.22);
+  color: #a78bfa;
+}
+
+.account-tile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.account-tile-check {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.account-tile-edit {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.account-tile-edit:hover {
+  opacity: 1;
+  background: var(--surface-2);
+}
+
+.account-tile-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.account-tile-amount {
+  font-size: var(--fs-base);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.account-tile-trend {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.account-tile-trend.is-up {
+  color: var(--pos);
+}
+
+.account-tile-trend.is-down {
+  color: var(--neg);
+}
 /* ---------- PDF Import provider search & background status ---------- */
 
 .provider-list {

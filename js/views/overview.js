@@ -13,6 +13,57 @@ import { showToast } from "../components/toast.js";
 import { mountMonthNav, mountPeriodStepper } from "../components/month-nav.js";
 
 const ACCOUNT_ICONS = { mpesa: "phone", bank: "bank", cash: "cash", savings: "wallet" };
+const ACCOUNT_TYPE_LABELS = {
+  mpesa: "Mobile money",
+  bank: "Bank account",
+  cash: "Cash wallet",
+  savings: "Savings account",
+};
+
+function sortAccountsByRecent(accounts, transactions) {
+  const rank = new Map();
+  let step = 0;
+
+  for (const tx of transactions || []) {
+    const srcId = tx.account?.id != null ? String(tx.account.id) : null;
+    const dstId = tx.to_account?.id != null ? String(tx.to_account.id) : null;
+    if (srcId && !rank.has(srcId)) rank.set(srcId, step++);
+    if (dstId && !rank.has(dstId)) rank.set(dstId, step++);
+  }
+
+  return [...(accounts || [])].sort((a, b) => {
+    const ra = rank.has(String(a.id)) ? rank.get(String(a.id)) : Number.MAX_SAFE_INTEGER;
+    const rb = rank.has(String(b.id)) ? rank.get(String(b.id)) : Number.MAX_SAFE_INTEGER;
+    return ra - rb;
+  });
+}
+
+function computeAccountDeltas(transactions) {
+  const deltas = new Map();
+  const add = (id, delta) => {
+    if (id == null) return;
+    const key = String(id);
+    deltas.set(key, (deltas.get(key) || 0) + delta);
+  };
+
+  for (const tx of transactions || []) {
+    const amt = Number(tx.amount_minor || 0);
+    const fee = Number(tx.fee_minor || 0);
+    const srcId = tx.account?.id;
+    const dstId = tx.to_account?.id;
+
+    if (tx.kind === "income") {
+      add(srcId, amt - fee);
+    } else if (tx.kind === "expense") {
+      add(srcId, -(amt + fee));
+    } else if (tx.kind === "transfer") {
+      add(srcId, -(amt + fee));
+      add(dstId, amt);
+    }
+  }
+
+  return deltas;
+}
 
 export async function render(outlet, { signal }) {
   setHTML(outlet, skeleton());
@@ -27,10 +78,39 @@ export async function render(outlet, { signal }) {
   if (signal.aborted) return;
 
   window.dispatchEvent(new Event("reconcile:updated"));
-  setHTML(outlet, page(data));
 
-  const unmountGranularity = mountMonthNav(outlet.querySelector("#overview-period-granularity"));
-  const unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
+  let selectedAccountId = null;
+  let showAllAccounts = false;
+
+  const sortedAccounts = sortAccountsByRecent(data.accounts, data.recent_transactions);
+  const accountDeltas = computeAccountDeltas(data.recent_transactions);
+  const acctMap = new Map(sortedAccounts.map((a) => [String(a.id), a]));
+  const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
+
+  let unmountGranularity = () => {};
+  let unmountStepper = () => {};
+
+  const draw = () => {
+    unmountGranularity();
+    unmountStepper();
+
+    const selectedAccount = selectedAccountId ? acctMap.get(String(selectedAccountId)) || null : null;
+    setHTML(
+      outlet,
+      page(data, {
+        sortedAccounts,
+        accountDeltas,
+        selectedAccount,
+        showAllAccounts,
+      }),
+    );
+
+    unmountGranularity = mountMonthNav(outlet.querySelector("#overview-period-granularity"));
+    unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
+  };
+
+  draw();
+
   signal.addEventListener(
     "abort",
     () => {
@@ -41,21 +121,42 @@ export async function render(outlet, { signal }) {
   );
 
   const reload = () => render(outlet, { signal });
-  const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
-  const acctMap = new Map((data.accounts || []).map((a) => [String(a.id), a]));
-
-  outlet.querySelector('[data-qa="add"]')?.addEventListener("click", () => {
-    openEntrySheet({ defaultKind: "expense", onSaved: reload });
-  });
-  outlet.querySelector('[data-qa="transfer"]')?.addEventListener("click", () => {
-    openEntrySheet({ defaultKind: "transfer", onSaved: reload });
-  });
 
   outlet.addEventListener("click", (event) => {
-    const acctRow = event.target.closest("[data-account-id]");
-    if (acctRow) {
-      const acct = acctMap.get(acctRow.dataset.accountId);
+    if (event.target.closest('[data-qa="add"]')) {
+      openEntrySheet({ defaultKind: "expense", onSaved: reload });
+      return;
+    }
+    if (event.target.closest('[data-qa="transfer"]')) {
+      openEntrySheet({ defaultKind: "transfer", onSaved: reload });
+      return;
+    }
+
+    const editBtn = event.target.closest("[data-edit-account-id]");
+    if (editBtn) {
+      event.stopPropagation();
+      const acct = acctMap.get(editBtn.dataset.editAccountId);
       if (acct) openAnchorSheet(acct, { onSaved: reload });
+      return;
+    }
+
+    if (event.target.closest("[data-reset-hero]")) {
+      selectedAccountId = null;
+      draw();
+      return;
+    }
+
+    if (event.target.closest("[data-toggle-accounts]")) {
+      showAllAccounts = !showAllAccounts;
+      draw();
+      return;
+    }
+
+    const acctTile = event.target.closest("[data-account-id]");
+    if (acctTile) {
+      const clickedId = String(acctTile.dataset.accountId);
+      selectedAccountId = selectedAccountId === clickedId ? null : clickedId;
+      draw();
       return;
     }
 
@@ -146,24 +247,35 @@ function skeleton() {
   `;
 }
 
-function page(d) {
+function page(d, { sortedAccounts, accountDeltas, selectedAccount, showAllAccounts }) {
   const basis = `vs ${formatRange(d.previous_period.from, d.previous_period.to)}`;
   const { summary } = d;
   const previous = summary.previous;
   const liquidAccounts = (d.accounts || []).filter((a) => a.type !== "savings");
   const savingsAccounts = (d.accounts || []).filter((a) => a.type === "savings");
 
+  const heroTitle = selectedAccount ? `${selectedAccount.name} balance` : "Available balance";
+  const heroMinor = selectedAccount ? selectedAccount.balance_minor : d.total_balance_minor;
+
   return html`
     <div class="stack">
       <section class="hero-card" aria-label="Total balance">
         <div class="hero-top">
           <div>
-            <span class="hero-label">Available balance</span>
-            <div class="hero-value num">${formatKES(d.total_balance_minor, { cents: false })}</div>
+            <span class="hero-label">${heroTitle}</span>
+            <div class="hero-value num">${formatKES(heroMinor, { cents: false })}</div>
           </div>
-          <span class="hero-pill">
-            ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "wallet" : "wallets"}
-          </span>
+          ${selectedAccount
+            ? html`
+                <button type="button" class="hero-pill hero-pill--btn" data-reset-hero>
+                  All wallets ✕
+                </button>
+              `
+            : html`
+                <span class="hero-pill">
+                  ${liquidAccounts.length} liquid ${liquidAccounts.length === 1 ? "wallet" : "wallets"}
+                </span>
+              `}
         </div>
 
         <div class="hero-actions" role="group" aria-label="Quick actions">
@@ -186,12 +298,19 @@ function page(d) {
         </div>
 
         <div class="hero-foot">
-          <span>Total saved (${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"})</span>
-          <strong class="num">${formatKES(d.total_saved_minor ?? 0, { cents: false })}</strong>
+          ${selectedAccount
+            ? html`
+                <span>${ACCOUNT_TYPE_LABELS[selectedAccount.type] ?? "Account"}</span>
+                <strong class="num">${formatKES(selectedAccount.balance_minor)}</strong>
+              `
+            : html`
+                <span>Total saved (${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"})</span>
+                <strong class="num">${formatKES(d.total_saved_minor ?? 0, { cents: false })}</strong>
+              `}
         </div>
       </section>
 
-      ${accountsCard(d.accounts)}
+      ${accountsSection(sortedAccounts, { accountDeltas, selectedAccount, showAllAccounts })}
 
       <div class="overview-period-row">
         <div id="overview-period-granularity"></div>
@@ -220,27 +339,74 @@ function page(d) {
   `;
 }
 
-function accountsCard(accounts) {
-  if (accounts.length === 0) {
+function accountsSection(accounts, { accountDeltas, selectedAccount, showAllAccounts }) {
+  if (!accounts || accounts.length === 0) {
     return notice({ title: "No accounts yet", body: "Accounts appear here as your transactions come in." });
   }
+
+  const hasMore = accounts.length > 4;
+  const visible = showAllAccounts ? accounts : accounts.slice(0, 4);
+  const selectedId = selectedAccount ? String(selectedAccount.id) : null;
+
   return html`
-    <section class="card accounts-card" aria-labelledby="acc-title">
-      <div class="card-head">
+    <section class="accounts-section" aria-labelledby="acc-title">
+      <div class="accounts-head">
         <h2 id="acc-title" class="card-title">Accounts</h2>
-        <span class="eyebrow">Tap to set balance</span>
+        ${hasMore
+          ? html`
+              <button type="button" class="accounts-see-all" data-toggle-accounts aria-expanded="${showAllAccounts}">
+                ${showAllAccounts ? "Show less" : "See all"}
+              </button>
+            `
+          : ""}
       </div>
-      <ul class="rows">
-        ${accounts.map(
-          (a) => html`
-            <li class="row row--interactive" data-account-id="${a.id}" role="button" tabindex="0">
-              <span class="tile">${icon(ACCOUNT_ICONS[a.type] ?? "wallet")}</span>
-              <div class="row-main"><span class="row-title">${a.name}</span></div>
-              <span class="amount num" data-tone="${a.balance_minor < 0 ? "neg" : ""}">${formatKES(a.balance_minor)}</span>
-            </li>
-          `,
-        )}
-      </ul>
+
+      <div class="accounts-grid">
+        ${visible.map((a) => {
+          const isSelected = selectedId === String(a.id);
+          const delta = accountDeltas.get(String(a.id)) || 0;
+          const trendDir = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
+
+          return html`
+            <div
+              class="account-tile${isSelected ? " is-selected" : ""}"
+              data-account-id="${a.id}"
+              role="button"
+              tabindex="0"
+              aria-pressed="${isSelected}"
+            >
+              <div class="account-tile-top">
+                <span class="account-tile-icon" data-type="${a.type || "wallet"}">
+                  ${icon(ACCOUNT_ICONS[a.type] ?? "wallet")}
+                </span>
+                <span class="account-tile-name">${a.name}</span>
+                ${isSelected
+                  ? html`<span class="account-tile-check" aria-hidden="true">✓</span>`
+                  : html`
+                      <button
+                        type="button"
+                        class="account-tile-edit"
+                        data-edit-account-id="${a.id}"
+                        aria-label="Set ${a.name} balance"
+                        title="Set balance"
+                      >✎</button>
+                    `}
+              </div>
+
+              <div class="account-tile-bottom">
+                <span class="account-tile-amount num" data-tone="${a.balance_minor < 0 ? "neg" : ""}">
+                  ${formatKES(a.balance_minor, { cents: false })}
+                </span>
+                ${trendDir === "up"
+                  ? html`<span class="account-tile-trend is-up" aria-label="Increased">↑</span>`
+                  : trendDir === "down"
+                    ? html`<span class="account-tile-trend is-down" aria-label="Decreased">↓</span>`
+                    : ""}
+              </div>
+            </div>
+          `;
+        })}
+      </div>
     </section>
   `;
 }
