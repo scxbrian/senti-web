@@ -19,6 +19,47 @@ const ACCOUNT_TYPE_LABELS = {
   cash: "Cash wallet",
   savings: "Savings account",
 };
+let lastHeroMinor = null;
+let activeHeroTween = null;
+
+function animateHeroMinor(outlet, fromMinor, toMinor, { includeFoot = false, duration = 420 } = {}) {
+  if (activeHeroTween) {
+    cancelAnimationFrame(activeHeroTween);
+    activeHeroTween = null;
+  }
+
+  const valueEl = outlet.querySelector(".hero-value");
+  const footEl = includeFoot ? outlet.querySelector(".hero-foot strong") : null;
+  if (!valueEl || fromMinor == null || fromMinor === toMinor) return;
+
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    valueEl.textContent = formatKES(toMinor, { cents: false });
+    if (footEl) footEl.textContent = formatKES(toMinor);
+    return;
+  }
+
+  const start = performance.now();
+  const delta = toMinor - fromMinor;
+
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const current = Math.round(fromMinor + delta * eased);
+
+    valueEl.textContent = formatKES(current, { cents: false });
+    if (footEl) footEl.textContent = formatKES(current);
+
+    if (t < 1) {
+      activeHeroTween = requestAnimationFrame(step);
+    } else {
+      valueEl.textContent = formatKES(toMinor, { cents: false });
+      if (footEl) footEl.textContent = formatKES(toMinor);
+      activeHeroTween = null;
+    }
+  };
+
+  activeHeroTween = requestAnimationFrame(step);
+}
 
 function sortAccountsByRecent(accounts, transactions) {
   const rank = new Map();
@@ -90,11 +131,14 @@ export async function render(outlet, { signal }) {
   let unmountGranularity = () => {};
   let unmountStepper = () => {};
 
-  const draw = () => {
+  const draw = ({ animate = false } = {}) => {
     unmountGranularity();
     unmountStepper();
 
     const selectedAccount = selectedAccountId ? acctMap.get(String(selectedAccountId)) || null : null;
+    const nextHeroMinor = Number(selectedAccount ? selectedAccount.balance_minor : data.total_balance_minor) || 0;
+    const prevHeroMinor = lastHeroMinor;
+
     setHTML(
       outlet,
       page(data, {
@@ -105,15 +149,26 @@ export async function render(outlet, { signal }) {
       }),
     );
 
+    if (animate && prevHeroMinor != null && prevHeroMinor !== nextHeroMinor) {
+      animateHeroMinor(outlet, prevHeroMinor, nextHeroMinor, {
+        includeFoot: Boolean(selectedAccount),
+      });
+    }
+    lastHeroMinor = nextHeroMinor;
+
     unmountGranularity = mountMonthNav(outlet.querySelector("#overview-period-granularity"));
     unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
   };
 
-  draw();
+  draw({ animate: lastHeroMinor !== null });
 
   signal.addEventListener(
     "abort",
     () => {
+      if (activeHeroTween) {
+        cancelAnimationFrame(activeHeroTween);
+        activeHeroTween = null;
+      }
       unmountGranularity();
       unmountStepper();
     },
@@ -142,7 +197,7 @@ export async function render(outlet, { signal }) {
 
     if (event.target.closest("[data-reset-hero]")) {
       selectedAccountId = null;
-      draw();
+      draw({ animate: true });
       return;
     }
 
@@ -156,7 +211,7 @@ export async function render(outlet, { signal }) {
     if (acctTile) {
       const clickedId = String(acctTile.dataset.accountId);
       selectedAccountId = selectedAccountId === clickedId ? null : clickedId;
-      draw();
+      draw({ animate: true });
       return;
     }
 
