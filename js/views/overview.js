@@ -18,24 +18,18 @@ export async function render(outlet, { signal }) {
   setHTML(outlet, skeleton());
 
   let data;
-  let reconcileData = null;
   try {
-    [data, reconcileData] = await Promise.all([
-      api.get("/overview", { query: { month: getState().month }, signal }),
-      api.get("/reconcile", { signal }).catch((err) => {
-        if (isAbort(err)) throw err;
-        return null;
-      }),
-    ]);
+    data = await api.get("/overview", { query: { month: getState().month }, signal });
   } catch (err) {
     if (isAbort(err)) return;
     throw err;
   }
   if (signal.aborted) return;
 
-  setHTML(outlet, page(data, reconcileData));
+  window.dispatchEvent(new Event("reconcile:updated"));
+  setHTML(outlet, page(data));
 
- const unmountGranularity = mountMonthNav(outlet.querySelector("#overview-period-granularity"));
+  const unmountGranularity = mountMonthNav(outlet.querySelector("#overview-period-granularity"));
   const unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
   signal.addEventListener(
     "abort",
@@ -45,7 +39,7 @@ export async function render(outlet, { signal }) {
     },
     { once: true },
   );
-  
+
   const reload = () => render(outlet, { signal });
   const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
   const acctMap = new Map((data.accounts || []).map((a) => [String(a.id), a]));
@@ -152,7 +146,7 @@ function skeleton() {
   `;
 }
 
-function page(d, reconcileData) {
+function page(d) {
   const basis = `vs ${formatRange(d.previous_period.from, d.previous_period.to)}`;
   const { summary } = d;
   const previous = summary.previous;
@@ -197,8 +191,6 @@ function page(d, reconcileData) {
         </div>
       </section>
 
-     ${reconciliationNotice(reconcileData)}
-
       ${accountsCard(d.accounts)}
 
       <div class="overview-period-row">
@@ -224,6 +216,7 @@ function page(d, reconcileData) {
       <div class="grid-cards">
         ${recentCard(d.recent_transactions)}
       </div>
+    </div>
   `;
 }
 
@@ -251,6 +244,7 @@ function accountsCard(accounts) {
     </section>
   `;
 }
+
 function recentCard(transactions) {
   return html`
     <section class="card" aria-labelledby="recent-title">
@@ -263,22 +257,4 @@ function recentCard(transactions) {
         : html`<p class="eyebrow">Nothing recorded in this period yet.</p>`}
     </section>
   `;
-}
-
-function reconciliationNotice(reconcileData) {
-  const flagged = (reconcileData?.providers || []).filter((p) => Array.isArray(p.mismatches) && p.mismatches.length > 0);
-  if (flagged.length === 0) return "";
-
-  const parts = flagged.map((p) => {
-    const latest = p.mismatches[p.mismatches.length - 1];
-    const count = p.mismatches.length;
-    const label = p.provider.toUpperCase();
-    return `${label}: ${count} ${count === 1 ? "mismatch" : "mismatches"} (latest delta ${formatKES(latest.delta_minor, { sign: true })})`;
-  });
-
-  return notice({
-    tone: "warn",
-    title: "Balance discrepancy detected",
-    body: parts.join(" · "),
-  });
 }

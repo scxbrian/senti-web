@@ -1,8 +1,11 @@
 import { html, setHTML } from "../lib/dom.js";
-import { api } from "../api/client.js";
+import { api, isAbort } from "../api/client.js";
 import { signOut } from "../api/auth.js";
 import { getState, setState } from "../state.js";
 import { showToast } from "../components/toast.js";
+import { notice } from "../components/notice.js";
+import { icon } from "../components/icon.js";
+import { formatKES } from "../lib/money.js";
 
 const THEME_KEY = "ft-theme";
 
@@ -25,12 +28,43 @@ function applyTheme(next) {
   syncThemeColor();
 }
 
-export function render(outlet) {
+function reconciliationNotice(reconcileData) {
+  const flagged = (reconcileData?.providers || []).filter(
+    (p) => Array.isArray(p.mismatches) && p.mismatches.length > 0,
+  );
+  if (flagged.length === 0) return "";
+
+  const parts = flagged.map((p) => {
+    const latest = p.mismatches[p.mismatches.length - 1];
+    const count = p.mismatches.length;
+    const label = p.provider.toUpperCase();
+    return `${label}: ${count} ${count === 1 ? "mismatch" : "mismatches"} (latest delta ${formatKES(latest.delta_minor, { sign: true })})`;
+  });
+
+  return notice({
+    tone: "warn",
+    title: "Balance discrepancy detected",
+    body: parts.join(" · "),
+  });
+}
+
+export async function render(outlet, { signal } = {}) {
   const user = getState().user || {};
   const displayName = user.display_name || "Senti User";
   const email = user.email || "";
   const initial = (displayName.trim()[0] || email[0] || "S").toUpperCase();
   const isDark = currentTheme() === "dark";
+
+  let reconcileData = null;
+  try {
+    reconcileData = await api.get("/reconcile", { signal });
+  } catch (err) {
+    if (isAbort(err)) return;
+    reconcileData = null;
+  }
+  if (signal?.aborted) return;
+
+  window.dispatchEvent(new Event("reconcile:updated"));
 
   setHTML(
     outlet,
@@ -47,6 +81,8 @@ export function render(outlet) {
           </div>
         </section>
 
+        ${reconciliationNotice(reconcileData)}
+
         <section class="card" aria-label="Appearance settings">
           <div class="card-head">
             <h2 class="card-title">Appearance</h2>
@@ -57,8 +93,15 @@ export function render(outlet) {
               <strong>Theme</strong>
               <p class="eyebrow">Switch between crisp light mode and dark mode.</p>
             </div>
-            <button type="button" id="account-theme-btn" class="btn btn-soft">
-              ${isDark ? "Switch to Light" : "Switch to Dark"}
+            <button
+              type="button"
+              id="account-theme-btn"
+              class="theme-circle-btn"
+              aria-label="${isDark ? "Switch to light mode" : "Switch to dark mode"}"
+              aria-pressed="${isDark ? "true" : "false"}"
+              title="${isDark ? "Switch to Light" : "Switch to Dark"}"
+            >
+              ${icon("contrast")}
             </button>
           </div>
         </section>
@@ -95,7 +138,9 @@ export function render(outlet) {
     const next = currentTheme() === "dark" ? "light" : "dark";
     applyTheme(next);
     const nowDark = next === "dark";
-    themeBtn.textContent = nowDark ? "Switch to Light" : "Switch to Dark";
+    themeBtn.setAttribute("aria-pressed", nowDark ? "true" : "false");
+    themeBtn.setAttribute("aria-label", nowDark ? "Switch to light mode" : "Switch to dark mode");
+    themeBtn.title = nowDark ? "Switch to Light" : "Switch to Dark";
     if (themeLabel) themeLabel.textContent = nowDark ? "Dark mode" : "Light mode";
     showToast(nowDark ? "Dark mode enabled." : "Light mode enabled.");
   });

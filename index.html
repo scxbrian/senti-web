@@ -63,13 +63,22 @@
 
     <div class="workspace">
       <header class="topbar">
-        <a href="#account" id="profile-pill" class="profile-pill" aria-label="Account and settings">
-          <span id="profile-avatar" class="profile-avatar" aria-hidden="true">B</span>
-          <span class="profile-meta">
-            <span id="profile-greeting" class="profile-greeting">Welcome back</span>
-            <span id="profile-name" class="profile-name">Account</span>
-          </span>
-        </a>
+        <div class="profile-cluster">
+          <a href="#account" id="profile-pill" class="profile-pill" aria-label="Account and settings">
+            <span id="profile-avatar" class="profile-avatar" aria-hidden="true">B</span>
+            <span class="profile-meta">
+              <span id="profile-greeting" class="profile-greeting">Welcome back</span>
+              <span id="profile-name" class="profile-name">Account</span>
+            </span>
+          </a>
+          <span
+            id="reconcile-dot"
+            class="reconcile-dot"
+            title="Balance discrepancy detected — tap profile to view"
+            aria-label="Balance discrepancy detected"
+            hidden
+          ></span>
+        </div>
         <h1 id="page-title" class="page-title visually-hidden">Home</h1>
         <div id="topbar-controls" class="topbar-controls"></div>
         <span id="conn-status" class="conn" data-state="unknown">Checking…</span>

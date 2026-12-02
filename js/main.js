@@ -5,6 +5,7 @@ import { fetchSession, signOut } from "./api/auth.js";
 import { checkConnection } from "./api/health.js";
 import { getState, setState, subscribe } from "./state.js";
 import { startRouter } from "./router.js";
+import { api } from "./api/client.js";
 
 const IDLE_LIMIT_MS = 15 * 60 * 1000;
 const LAST_ACTIVE_KEY = "synchela_last_active";
@@ -134,6 +135,24 @@ function paintProfile(user) {
   avatarEl.textContent = (firstName[0] || "S").toUpperCase();
 }
 
+async function refreshReconcileDot() {
+  const dot = $("#reconcile-dot");
+  if (!dot) return;
+  if (!getState().user) {
+    dot.hidden = true;
+    return;
+  }
+  try {
+    const data = await api.get("/reconcile");
+    const hasMismatch = (data?.providers || []).some(
+      (p) => Array.isArray(p.mismatches) && p.mismatches.length > 0,
+    );
+    dot.hidden = !hasMismatch;
+  } catch {
+    dot.hidden = true;
+  }
+}
+
 function setupNavScrollBehavior() {
   const sidebar = document.querySelector(".sidebar");
   if (!sidebar) return;
@@ -210,6 +229,12 @@ async function boot() {
 
   setState({ user: await fetchSession() });
   paintAuth(getState());
+  refreshReconcileDot();
+
+  subscribe((state, changed) => {
+    if (changed.includes("user")) refreshReconcileDot();
+  });
+  window.addEventListener("reconcile:updated", refreshReconcileDot);
 
   $("#add-btn")?.addEventListener("click", () => openEntrySheet());
 
