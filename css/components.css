@@ -1012,6 +1012,21 @@ body[data-auth="out"] .content {
 .overview-period-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  width: 100%;
+}
+
+@media (max-width: 899px) {
+  body[data-view="overview"] .topbar-controls {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  #overview-period-granularity {
+    display: none;
+  }
 }
 
 .month-nav {

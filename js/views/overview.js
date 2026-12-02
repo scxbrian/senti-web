@@ -10,7 +10,7 @@ import { notice } from "../components/notice.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { openTxDetailSheet } from "../components/tx-detail-sheet.js";
 import { showToast } from "../components/toast.js";
-import { mountPeriodStepper } from "../components/month-nav.js";
+import { mountMonthNav, mountPeriodStepper } from "../components/month-nav.js";
 
 const ACCOUNT_ICONS = { mpesa: "phone", bank: "bank", cash: "cash", savings: "wallet" };
 
@@ -35,9 +35,17 @@ export async function render(outlet, { signal }) {
 
   setHTML(outlet, page(data, reconcileData));
 
+ const unmountGranularity = mountMonthNav(outlet.querySelector("#overview-period-granularity"));
   const unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
-signal.addEventListener("abort", unmountStepper, { once: true });
-
+  signal.addEventListener(
+    "abort",
+    () => {
+      unmountGranularity();
+      unmountStepper();
+    },
+    { once: true },
+  );
+  
   const reload = () => render(outlet, { signal });
   const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
   const acctMap = new Map((data.accounts || []).map((a) => [String(a.id), a]));
@@ -136,7 +144,7 @@ function openAnchorSheet(acct, { onSaved } = {}) {
 
 function skeleton() {
   return html`
-    <div class="stack" aria-hidden="true">
+    <div class="stack">
       <div class="skeleton skeleton--hero"></div>
       <div class="skeleton skeleton--strip"></div>
       <div class="skeleton skeleton--card"></div>
@@ -153,10 +161,6 @@ function page(d, reconcileData) {
 
   return html`
     <div class="stack">
-      <div id="overview-period-stepper" class="overview-period-row"></div>
-
-      ${reconciliationNotice(reconcileData)}
-
       <section class="hero-card" aria-label="Total balance">
         <div class="hero-top">
           <div>
@@ -192,6 +196,13 @@ function page(d, reconcileData) {
           <strong class="num">${formatKES(d.total_saved_minor ?? 0, { cents: false })}</strong>
         </div>
       </section>
+
+      ${reconciliationNotice(reconcileData)}
+
+      <div class="overview-period-row">
+        <div id="overview-period-granularity"></div>
+        <div id="overview-period-stepper"></div>
+      </div>
 
       <section class="strip" tabindex="0" aria-label="This period">
         ${statCard({
