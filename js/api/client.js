@@ -29,12 +29,8 @@ function messageFrom(data) {
   return "";
 }
 
-export async function request(
-  path,
-  { method = "GET", query, body, signal, timeoutMs } = {},
-) {
+export async function request(path, { method = "GET", query, body, signal, timeoutMs = 10000 } = {}) {
   const { apiBase } = config();
-  const effectiveTimeout = timeoutMs ?? (body instanceof FormData ? 120000 : 10000);
 
   if (mocksEnabled()) {
     // Loaded only on demand, so mock code never runs in a production session.
@@ -79,7 +75,7 @@ export async function request(
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal: controller.signal,
     });
-  } catch (err)  {
+  } catch (err) {
     if (signal?.aborted) throw err; // the caller navigated away; not a failure
     if (err?.name === "TimeoutError") {
       throw new ApiError("The server took too long to respond.", { code: "timeout" });
@@ -125,7 +121,7 @@ export async function request(
 export const api = {
   get: (path, options) => request(path, { ...options, method: "GET" }),
   post: (path, body, options) => request(path, { ...options, method: "POST", body }),
-  upload: (path, formData, options) => request(path, { ...options, method: "POST", body: formData, timeoutMs: 30000 }),
+  upload: (path, formData, options) => request(path, { ...options, method: "POST", body: formData, timeoutMs: 120000, ...options }),
   put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
   patch: (path, body, options) => request(path, { ...options, method: "PATCH", body }),
   delete: (path, options) => request(path, { ...options, method: "DELETE" }),
