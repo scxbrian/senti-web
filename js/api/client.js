@@ -29,8 +29,11 @@ function messageFrom(data) {
   return "";
 }
 
-export async function request(path, { method = "GET", query, body, signal, timeoutMs = 10000 } = {}) {
-  const { apiBase } = config();
+export async function request(
+  path,
+  { method = "GET", query, body, signal, timeoutMs } = {},
+) {
+  const effectiveTimeout = timeoutMs ?? (body instanceof FormData ? 120000 : 10000);
 
   if (mocksEnabled()) {
     // Loaded only on demand, so mock code never runs in a production session.
