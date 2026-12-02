@@ -111,8 +111,8 @@ export async function render(outlet, { signal } = {}) {
             <h2 class="card-title">Sync &amp; Tools</h2>
           </div>
           <div class="stack">
-            <a href="#onboarding" class="btn btn-soft btn-block">SMS Token &amp; Statement Setup</a>
-            <a href="#scan" class="btn btn-soft btn-block">Scan Receipt</a>
+            <a href="#import" class="btn btn-primary btn-block">Import Statement PDF &amp; Receipts</a>
+            <a href="#onboarding" class="btn btn-soft btn-block">SMS Token &amp; Forwarder Setup</a>
           </div>
         </section>
 

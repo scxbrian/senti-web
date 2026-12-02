@@ -8,11 +8,12 @@ export const routes = {
   onboarding: { title: "Welcome",    bare: true,    load: () => import("./views/onboarding.js") },
   overview:   { title: "Home",       months: true,  load: () => import("./views/overview.js") },
   ledger:     { title: "Ledger",     months: true,  load: () => import("./views/ledger.js") },
-  scan:       { title: "Scan",                      load: () => import("./views/scan.js") },
+  import:     { title: "Import",                    load: () => import("./views/import.js") },
+  scan:       { title: "Import",                    load: () => import("./views/import.js") },
   insights:   { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
   scores:     { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
   categories: { title: "Categories",                load: () => import("./views/categories.js") },
-  account:    { title: "Account",                    load: () => import("./views/account.js") },
+  account:    { title: "Account",                   load: () => import("./views/account.js") },
 };
 const DEFAULT_ROUTE = "overview";
 
