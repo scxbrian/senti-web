@@ -317,7 +317,7 @@ function page(d, { sortedAccounts, accountDeltas, selectedAccount, showAllAccoun
         <div id="overview-period-stepper"></div>
       </div>
 
-      <section class="strip" tabindex="0" aria-label="This period">
+      <section class="summary-grid" aria-label="This period">
         ${statCard({
           iconName: "income", label: "Income", basis,
           minor: summary.income_minor, previous: previous?.income_minor, goodWhen: "up",
@@ -329,6 +329,16 @@ function page(d, { sortedAccounts, accountDeltas, selectedAccount, showAllAccoun
         ${statCard({
           iconName: "wallet", label: "Saved this month", basis,
           minor: summary.saved_minor, previous: previous?.saved_minor, goodWhen: "up",
+        })}
+        ${statCard({
+          iconName: "tag",
+          label: "Fees",
+          basis,
+          minor:
+            summary.fees_minor ??
+            (d.recent_transactions || []).reduce((acc, tx) => acc + Number(tx.fee_minor || 0), 0),
+          previous: previous?.fees_minor,
+          goodWhen: "down",
         })}
       </section>
 

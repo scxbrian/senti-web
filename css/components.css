@@ -1035,9 +1035,24 @@ body[data-auth="out"] .content {
   gap: 2px;
 }
 
+.month-nav .icon-btn {
+  width: 28px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+}
+
+.month-nav .icon-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
 .month-label {
-  min-width: 4.5rem;
-  padding: 0 var(--s-1);
+  min-width: auto;
+  padding: 0 var(--s-2);
   text-align: center;
   font-size: var(--fs-sm);
   font-weight: 700;
@@ -1553,7 +1568,8 @@ body[data-view="onboarding"] .workspace {
 .hero-tile {
   display: grid;
   place-items: center;
-  width: 48px;
+  width: 100%;
+  max-width: 72px;
   height: 48px;
   border-radius: var(--r-pill);
   background: var(--hero-tile);
@@ -1779,6 +1795,50 @@ body[data-view="onboarding"] .workspace {
 
 .account-tile-trend.is-down {
   color: var(--neg);
+}
+
+/* ---------- Summary 2x2 standalone tile grid ---------- */
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.summary-grid .card {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.summary-grid .stat {
+  gap: var(--s-2);
+}
+
+.summary-grid .stat-head {
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.summary-grid .stat-head .tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.summary-grid .stat-head .tile svg {
+  width: 14px;
+  height: 14px;
+}
+
+.summary-grid .stat-value {
+  font-size: var(--fs-base);
+}
+
+.summary-grid .stat-foot {
+  gap: 4px;
 }
 /* ---------- PDF Import provider search & background status ---------- */
 
