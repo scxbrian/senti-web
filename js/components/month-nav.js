@@ -1,5 +1,5 @@
 import { html, setHTML } from "../lib/dom.js";
-import { currentMonth, shiftMonth } from "../lib/dates.js";
+import { currentMonth, formatDayLong, shiftMonth, todayISO } from "../lib/dates.js";
 import { getState, setState, subscribe } from "../state.js";
 import { icon } from "./icon.js";
 
@@ -30,12 +30,21 @@ function shiftDays(iso, deltaDays) {
   return toISO(dt);
 }
 
+function mondayOf(iso) {
+  const dt = parseDate(iso);
+  const weekday = (dt.getDay() + 6) % 7; // Monday = 0 .. Sunday = 6
+  dt.setDate(dt.getDate() - weekday);
+  return toISO(dt);
+}
+
 export function formatPeriodLabel(state) {
   const gran = state.granularity || "month";
+  const today = todayISO();
+
   if (gran === "all") return "All time";
 
   if (gran === "year") {
-    return (state.month || "").slice(0, 4) || String(parseDate(state.anchorDate).getFullYear());
+    return (state.anchorDate || state.month || today).slice(0, 4);
   }
 
   if (gran === "month") {
@@ -45,48 +54,61 @@ export function formatPeriodLabel(state) {
   }
 
   if (gran === "day") {
-    const dt = parseDate(state.anchorDate);
-    return dt.toLocaleDateString("en-KE", { weekday: "long" });
+    const anchor = state.anchorDate || today;
+    if (anchor === today) return "Today";
+    if (anchor === shiftDays(today, -1)) return "Yesterday";
+    return formatDayLong(anchor);
   }
 
-  // "week" — compact label until exact week display format is chosen
-  const dt = parseDate(state.anchorDate);
-  const start = new Date(dt);
-  start.setDate(dt.getDate() - dt.getDay());
-  const shortDay = start.toLocaleDateString("en-KE", { day: "numeric", month: "short" });
+  // "week" (Monday-based)
+  const mon = mondayOf(state.anchorDate || today);
+  const thisMon = mondayOf(today);
+  if (mon === thisMon) return "This week";
+  if (mon === shiftDays(thisMon, -7)) return "Last week";
+  const shortDay = parseDate(mon).toLocaleDateString("en-KE", { day: "numeric", month: "short" });
   return `Wk · ${shortDay}`;
 }
 
 export function stepGranularity(state, dir) {
   const gran = state.granularity || "month";
+  const today = todayISO();
+
   if (gran === "month") {
     const nextMonth = shiftMonth(state.month || currentMonth(), dir);
-    const [y, m] = nextMonth.split("-");
-    return { month: nextMonth, anchorDate: `${y}-${m}-01` };
+    return { month: nextMonth, anchorDate: `${nextMonth}-01` };
   }
   if (gran === "year") {
-    const [yStr, mStr = "01"] = (state.month || currentMonth()).split("-");
-    const nextYear = String(Number(yStr) + dir);
-    return { month: `${nextYear}-${mStr}`, anchorDate: `${nextYear}-${mStr}-01` };
+    const curYear = Number((state.anchorDate || state.month || today).slice(0, 4));
+    const nextYear = String(curYear + dir);
+    return { month: `${nextYear}-01`, anchorDate: `${nextYear}-01-01` };
   }
   if (gran === "day") {
-    const nextAnchor = shiftDays(state.anchorDate, dir);
+    const nextAnchor = shiftDays(state.anchorDate || today, dir);
     return { anchorDate: nextAnchor, month: nextAnchor.slice(0, 7) };
   }
   if (gran === "week") {
-    const nextAnchor = shiftDays(state.anchorDate, dir * 7);
+    const nextAnchor = shiftDays(state.anchorDate || today, dir * 7);
     return { anchorDate: nextAnchor, month: nextAnchor.slice(0, 7) };
   }
   return {};
+}
+
+function isAtLatest(state) {
+  const gran = state.granularity || "month";
+  const today = todayISO();
+  if (gran === "all") return true;
+  if (gran === "day") return (state.anchorDate || today) >= today;
+  if (gran === "week") return mondayOf(state.anchorDate || today) >= mondayOf(today);
+  if (gran === "year") return (state.anchorDate || today).slice(0, 4) >= today.slice(0, 4);
+  return (state.month || currentMonth()) >= currentMonth();
 }
 
 export function mountPeriodStepper(el) {
   if (!el) return () => {};
 
   const paint = (state) => {
-    const gran = state.granularity || "month";
-    const isAll = gran === "all";
-    const atLatestMonth = (state.month || currentMonth()) >= currentMonth() && gran === "month";
+    const isAll = (state.granularity || "month") === "all";
+    const atLatest = isAtLatest(state);
 
     setHTML(
       el,
@@ -105,7 +127,7 @@ export function mountPeriodStepper(el) {
             class="icon-btn"
             data-step="1"
             aria-label="Next"
-            ${isAll || atLatestMonth ? "disabled" : ""}
+            ${isAll || atLatest ? "disabled" : ""}
           >${icon("chevron-right")}</button>
         </div>
       `,
@@ -156,7 +178,12 @@ export function mountMonthNav(el) {
   const onChange = (event) => {
     const select = event.target.closest("[data-granularity]");
     if (!select) return;
-    setState({ granularity: select.value });
+    const today = todayISO();
+    setState({
+      granularity: select.value,
+      anchorDate: today,
+      month: today.slice(0, 7),
+    });
   };
 
   paint(getState());

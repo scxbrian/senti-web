@@ -1,8 +1,8 @@
 import { api, isAbort } from "../api/client.js";
-import { getState } from "../state.js";
+import { getState, subscribe } from "../state.js";
 import { $, html, setHTML } from "../lib/dom.js";
 import { formatKES, parseKES } from "../lib/money.js";
-import { formatRange } from "../lib/dates.js";
+import { formatRange, todayISO } from "../lib/dates.js";
 import { icon } from "../components/icon.js";
 import { statCard } from "../components/stat-card.js";
 import { transactionRow } from "../components/transaction-row.js";
@@ -21,6 +21,16 @@ const ACCOUNT_TYPE_LABELS = {
 };
 let lastHeroMinor = null;
 let activeHeroTween = null;
+
+function savedCardLabel(granularity, anchorDate) {
+  if (granularity === "day") {
+    return anchorDate === todayISO() ? "Saved today" : "Saved this day";
+  }
+  if (granularity === "week") return "Saved this week";
+  if (granularity === "year") return "Saved this year";
+  if (granularity === "all") return "Saved all time";
+  return "Saved this month";
+}
 
 function animateHeroMinor(outlet, fromMinor, toMinor, { includeFoot = false, duration = 420 } = {}) {
   if (activeHeroTween) {
@@ -109,29 +119,21 @@ function computeAccountDeltas(transactions) {
 export async function render(outlet, { signal }) {
   setHTML(outlet, skeleton());
 
-  let data;
-  try {
-    data = await api.get("/overview", { query: { month: getState().month }, signal });
-  } catch (err) {
-    if (isAbort(err)) return;
-    throw err;
-  }
-  if (signal.aborted) return;
-
-  window.dispatchEvent(new Event("reconcile:updated"));
-
+  let data = null;
   let selectedAccountId = null;
   let showAllAccounts = false;
+  let activeFetch = null;
 
-  const sortedAccounts = sortAccountsByRecent(data.accounts, data.recent_transactions);
-  const accountDeltas = computeAccountDeltas(data.recent_transactions);
-  const acctMap = new Map(sortedAccounts.map((a) => [String(a.id), a]));
-  const txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
+  let sortedAccounts = [];
+  let accountDeltas = new Map();
+  let acctMap = new Map();
+  let txMap = new Map();
 
   let unmountGranularity = () => {};
   let unmountStepper = () => {};
 
   const draw = ({ animate = false } = {}) => {
+    if (!data) return;
     unmountGranularity();
     unmountStepper();
 
@@ -160,24 +162,59 @@ export async function render(outlet, { signal }) {
     unmountStepper = mountPeriodStepper(outlet.querySelector("#overview-period-stepper"));
   };
 
-  draw({ animate: lastHeroMinor !== null });
+  const loadData = async ({ animate = false } = {}) => {
+    if (activeFetch) activeFetch.abort();
+    const ctrl = new AbortController();
+    activeFetch = ctrl;
+    const onOuterAbort = () => ctrl.abort();
+    signal.addEventListener("abort", onOuterAbort, { once: true });
 
-  signal.addEventListener(
-    "abort",
-    () => {
-      if (activeHeroTween) {
-        cancelAnimationFrame(activeHeroTween);
-        activeHeroTween = null;
-      }
-      unmountGranularity();
-      unmountStepper();
-    },
-    { once: true },
-  );
+    const st = getState();
+    const granularity = st.granularity || "month";
+    const dateParam =
+      granularity === "month" && st.month && (!st.anchorDate || !st.anchorDate.startsWith(st.month))
+        ? `${st.month}-01`
+        : st.anchorDate || todayISO();
 
-  const reload = () => render(outlet, { signal });
+    const summaryGrid = outlet.querySelector(".summary-grid");
+    if (summaryGrid) summaryGrid.style.opacity = "0.55";
 
-  outlet.addEventListener("click", (event) => {
+    try {
+      const nextData = await api.get("/overview", {
+        query: { granularity, date: dateParam },
+        signal: ctrl.signal,
+      });
+      if (signal.aborted || ctrl.signal.aborted) return;
+
+      data = nextData;
+      sortedAccounts = sortAccountsByRecent(data.accounts, data.recent_transactions);
+      accountDeltas = computeAccountDeltas(data.recent_transactions);
+      acctMap = new Map(sortedAccounts.map((a) => [String(a.id), a]));
+      txMap = new Map((data.recent_transactions || []).map((tx) => [String(tx.id), tx]));
+
+      draw({ animate });
+      window.dispatchEvent(new Event("reconcile:updated"));
+    } catch (err) {
+      if (isAbort(err) || signal.aborted) return;
+      throw err;
+    } finally {
+      signal.removeEventListener("abort", onOuterAbort);
+      if (activeFetch === ctrl) activeFetch = null;
+    }
+  };
+
+  await loadData({ animate: lastHeroMinor !== null });
+  if (signal.aborted) return;
+
+  const unsubscribe = subscribe((_state, changed) => {
+    if (changed.includes("granularity") || changed.includes("anchorDate") || changed.includes("month")) {
+      loadData({ animate: false });
+    }
+  });
+
+  const reload = () => loadData({ animate: true });
+
+  const onClick = (event) => {
     if (event.target.closest('[data-qa="add"]')) {
       openEntrySheet({ defaultKind: "expense", onSaved: reload });
       return;
@@ -219,7 +256,25 @@ export async function render(outlet, { signal }) {
     if (!row) return;
     const tx = txMap.get(row.dataset.txId);
     if (tx) openTxDetailSheet(tx, { onUpdated: reload });
-  });
+  };
+
+  outlet.addEventListener("click", onClick);
+
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (activeFetch) activeFetch.abort();
+      if (activeHeroTween) {
+        cancelAnimationFrame(activeHeroTween);
+        activeHeroTween = null;
+      }
+      unsubscribe();
+      outlet.removeEventListener("click", onClick);
+      unmountGranularity();
+      unmountStepper();
+    },
+    { once: true },
+  );
 }
 
 function openAnchorSheet(acct, { onSaved } = {}) {
@@ -303,7 +358,13 @@ function skeleton() {
 }
 
 function page(d, { sortedAccounts, accountDeltas, selectedAccount, showAllAccounts }) {
-  const basis = `vs ${formatRange(d.previous_period.from, d.previous_period.to)}`;
+  const st = getState();
+  const granularity = d.granularity || st.granularity || "month";
+  const anchorDate = d.anchor_date || st.anchorDate || todayISO();
+  const basis = d.previous_period
+    ? `vs ${formatRange(d.previous_period.from, d.previous_period.to)}`
+    : "All time recorded";
+
   const { summary } = d;
   const previous = summary.previous;
   const liquidAccounts = (d.accounts || []).filter((a) => a.type !== "savings");
@@ -382,7 +443,7 @@ function page(d, { sortedAccounts, accountDeltas, selectedAccount, showAllAccoun
           minor: summary.expenses_minor, previous: previous?.expenses_minor, goodWhen: "down",
         })}
         ${statCard({
-          iconName: "wallet", label: "Saved this month", basis,
+          iconName: "wallet", label: savedCardLabel(granularity, anchorDate), basis,
           minor: summary.saved_minor, previous: previous?.saved_minor, goodWhen: "up",
         })}
         ${statCard({
