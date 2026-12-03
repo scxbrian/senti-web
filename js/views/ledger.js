@@ -1,10 +1,11 @@
 import { api, isAbort } from "../api/client.js";
-import { getState } from "../state.js";
+import { getState, subscribe } from "../state.js";
 import { html, setHTML } from "../lib/dom.js";
 import { formatKES } from "../lib/money.js";
-import { formatDayLong, formatRange } from "../lib/dates.js";
+import { formatDayLong, formatRange, todayISO } from "../lib/dates.js";
 import { errorNotice, notice } from "../components/notice.js";
 import { transactionRow } from "../components/transaction-row.js";
+import { mountPeriodStepper } from "../components/month-nav.js";
 
 export const PAGE_SIZE = 50;
 export const KINDS = [
@@ -17,14 +18,23 @@ export const KINDS = [
 
 const QUICK_SEARCHES = ["Pochi La Biashara", "Naivas", "Kenya Power", "Spotify"];
 
-export function buildQuery({ month, kind, q, category, offset }) {
+export function buildQuery({ granularity, anchorDate, month, kind, q, category, offset }) {
   const hasSearch = Boolean((q && q.trim()) || (category && category.trim()));
+  const gran = granularity || "month";
   const query = { limit: PAGE_SIZE, offset };
-  if (hasSearch) {
+
+  if (hasSearch || gran === "all") {
     query.all_time = true;
+    query.granularity = "all";
   } else {
-    query.month = month;
+    query.granularity = gran;
+    query.date =
+      gran === "month" && month && (!anchorDate || !anchorDate.startsWith(month))
+        ? `${month}-01`
+        : anchorDate || todayISO();
+    if (month) query.month = month;
   }
+
   if (kind && kind !== "all" && kind !== "uncategorised") query.kind = kind;
   if (q && q.trim()) query.q = q.trim();
   if (category && category.trim()) query.category = category.trim();
@@ -110,6 +120,7 @@ const shell = () => html`
         <h2 class="card-title">Transactions</h2>
         <p id="ledger-count" class="eyebrow" aria-live="polite">Loading…</p>
       </div>
+      <div id="ledger-period-stepper"></div>
     </div>
     <div class="filters">
       <input id="ledger-search" class="input" type="search" placeholder="Search Spotify, Kenya Power, Naivas, Pochi, or phone…"
@@ -135,12 +146,15 @@ const shell = () => html`
 export function render(outlet, { signal }) {
   setHTML(outlet, shell());
   const countEl = outlet.querySelector("#ledger-count");
+  const stepperEl = outlet.querySelector("#ledger-period-stepper");
   const spotlightEl = outlet.querySelector("#ledger-spotlight");
   const listEl = outlet.querySelector("#ledger-list");
   const moreEl = outlet.querySelector("#ledger-more");
   const searchEl = outlet.querySelector("#ledger-search");
   const chips = [...outlet.querySelectorAll("[data-kind]")];
   const quickBtns = [...outlet.querySelectorAll("[data-quick-q]")];
+
+  const unmountStepper = mountPeriodStepper(stepperEl);
 
   const filters = { kind: "all", q: "", category: "" };
   const prefillQ = sessionStorage.getItem("synchela_ledger_q");
@@ -159,6 +173,7 @@ export function render(outlet, { signal }) {
 
   function paint() {
     const visibleRows = filters.kind === "uncategorised" ? rows.filter(isUncategorisedExpense) : rows;
+    const hasSearch = Boolean((filters.q && filters.q.trim()) || (filters.category && filters.category.trim()));
 
     countEl.textContent =
       filters.kind === "uncategorised"
@@ -175,9 +190,9 @@ export function render(outlet, { signal }) {
     }
 
     if (visibleRows.length === 0) {
-      const filtered = filters.kind !== "all" || filters.q.trim() || filters.category.trim();
+      const filtered = filters.kind !== "all" || hasSearch;
       setHTML(listEl, notice({
-        title: filtered ? "Nothing matches" : "Nothing recorded this month",
+        title: filtered ? "Nothing matches" : "Nothing recorded in this period",
         body: filtered ? "Try a different search or filter." : "Transactions appear here as they are recorded.",
       }));
     } else {
@@ -199,7 +214,14 @@ export function render(outlet, { signal }) {
     if (reset) listEl.setAttribute("aria-busy", "true");
 
     try {
-      const query = buildQuery({ month: getState().month, ...filters, offset: reset ? 0 : rows.length });
+      const st = getState();
+      const query = buildQuery({
+        granularity: st.granularity,
+        anchorDate: st.anchorDate,
+        month: st.month,
+        ...filters,
+        offset: reset ? 0 : rows.length,
+      });
       const data = await api.get("/transactions", { query, signal: controller.signal });
       if (controller.signal.aborted) return;
       rows = reset ? data.transactions : rows.concat(data.transactions);
@@ -216,6 +238,12 @@ export function render(outlet, { signal }) {
       listEl.removeAttribute("aria-busy");
     }
   }
+
+  const unsubscribe = subscribe((_state, changed) => {
+    if (changed.includes("granularity") || changed.includes("anchorDate") || changed.includes("month")) {
+      load(true);
+    }
+  });
 
   listEl.addEventListener("click", (event) => {
     const row = event.target.closest("[data-tx-id]");
@@ -253,5 +281,7 @@ export function render(outlet, { signal }) {
   return () => {
     clearTimeout(timer);
     current?.abort();
+    unsubscribe();
+    unmountStepper();
   };
 }
