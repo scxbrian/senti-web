@@ -16,7 +16,6 @@ export const KINDS = [
 ];
 
 const QUICK_SEARCHES = ["Pochi La Biashara", "Naivas", "Kenya Power", "Spotify"];
-const PHONE_IN_TEXT_RE = /(?:\+?254|0)[17]\d{8}/;
 
 export function buildQuery({ month, kind, q, category, offset }) {
   const hasSearch = Boolean((q && q.trim()) || (category && category.trim()));
@@ -82,26 +81,22 @@ function spotlightCard({ label, summary }) {
   }
 
   return html`
-    <article class="card" style="margin-bottom: 0.9rem;" aria-label="All-time search summary">
-      <div class="card-head" style="margin-bottom: 0.55rem;">
+    <article class="card" aria-label="All-time search summary">
+      <div class="card-head">
         <div>
           <span class="eyebrow">All-time spotlight</span>
-          <h3 class="card-title" style="margin-top: 0.1rem;">${label}</h3>
+          <h3 class="card-title">${label}</h3>
         </div>
         <span class="eyebrow">${span} · ${count} ${count === 1 ? "entry" : "entries"}</span>
       </div>
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem;">
-        <div class="stat" style="padding: 0.65rem 0.75rem; border-radius: 0.75rem; background: var(--surface-2, rgba(0,0,0,0.03));">
+      <div class="grid-2">
+        <div class="stat">
           <span class="eyebrow">${leftLabel}</span>
-          <div class="stat-value num" style="font-size: 1.15rem; margin-top: 0.15rem;">
-            ${formatKES(leftMinor, { cents: false })}
-          </div>
+          <div class="stat-value num">${formatKES(leftMinor, { cents: false })}</div>
         </div>
-        <div class="stat" style="padding: 0.65rem 0.75rem; border-radius: 0.75rem; background: var(--surface-2, rgba(0,0,0,0.03));">
+        <div class="stat">
           <span class="eyebrow">${rightLabel}</span>
-          <div class="stat-value num" style="font-size: 1.15rem; margin-top: 0.15rem;">
-            ${rightValue}
-          </div>
+          <div class="stat-value num">${rightValue}</div>
         </div>
       </div>
     </article>
@@ -132,7 +127,6 @@ const shell = () => html`
       </div>
     </div>
     <div id="ledger-spotlight" hidden></div>
-    <div id="ledger-prompt" hidden></div>
     <div id="ledger-list" aria-busy="true"></div>
     <button type="button" id="ledger-more" class="btn btn-soft btn-block" hidden>Show more</button>
   </section>
@@ -142,7 +136,6 @@ export function render(outlet, { signal }) {
   setHTML(outlet, shell());
   const countEl = outlet.querySelector("#ledger-count");
   const spotlightEl = outlet.querySelector("#ledger-spotlight");
-  const promptEl = outlet.querySelector("#ledger-prompt");
   const listEl = outlet.querySelector("#ledger-list");
   const moreEl = outlet.querySelector("#ledger-more");
   const searchEl = outlet.querySelector("#ledger-search");
@@ -165,11 +158,7 @@ export function render(outlet, { signal }) {
   let timer = null;
 
   function paint() {
-    const uncatRows = rows.filter(isUncategorisedExpense);
-    const phoneUncat = uncatRows.filter(
-      (r) => PHONE_IN_TEXT_RE.test(r.counterparty_ref || "") || PHONE_IN_TEXT_RE.test(r.title || ""),
-    );
-    const visibleRows = filters.kind === "uncategorised" ? uncatRows : rows;
+    const visibleRows = filters.kind === "uncategorised" ? rows.filter(isUncategorisedExpense) : rows;
 
     countEl.textContent =
       filters.kind === "uncategorised"
@@ -183,27 +172,6 @@ export function render(outlet, { signal }) {
     } else {
       spotlightEl.hidden = true;
       spotlightEl.replaceChildren();
-    }
-
-    if (uncatRows.length > 0 && filters.kind !== "uncategorised") {
-      promptEl.hidden = false;
-      const sample = phoneUncat[0]?.title || uncatRows[0]?.title || "";
-      setHTML(
-        promptEl,
-        html`
-          <div class="notice" style="margin-bottom: 0.75rem;">
-            <strong>${uncatRows.length} ${uncatRows.length === 1 ? "payment needs" : "payments need"} a category</strong>
-            <p class="eyebrow">
-              ${phoneUncat.length > 0
-                ? `Includes ${phoneUncat.length} phone-number ${phoneUncat.length === 1 ? "transfer" : "transfers"} (e.g. ${sample}). Tap any row to categorize & auto-remember.`
-                : `Tap any uncategorised row (e.g. ${sample}) to assign a category once and remember it.`}
-            </p>
-          </div>
-        `,
-      );
-    } else {
-      promptEl.hidden = true;
-      promptEl.replaceChildren();
     }
 
     if (visibleRows.length === 0) {
@@ -243,7 +211,6 @@ export function render(outlet, { signal }) {
       if (isAbort(err)) return;
       countEl.textContent = "";
       spotlightEl.hidden = true;
-      promptEl.hidden = true;
       moreEl.hidden = true;
       setHTML(listEl, errorNotice(err));
       listEl.removeAttribute("aria-busy");
