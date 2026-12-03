@@ -4,16 +4,17 @@ import { setHTML } from "./lib/dom.js";
 import { getState, subscribe } from "./state.js";
 
 export const routes = {
-  login:      { title: "Sign in",    public: true,  load: () => import("./views/login.js") },
-  onboarding: { title: "Welcome",    bare: true,    load: () => import("./views/onboarding.js") },
-  overview:   { title: "Home",       months: true,  load: () => import("./views/overview.js") },
-  ledger:     { title: "Ledger",     months: true,  load: () => import("./views/ledger.js") },
-  import:     { title: "Import",                    load: () => import("./views/import.js") },
-  scan:       { title: "Import",                    load: () => import("./views/import.js") },
-  insights:   { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
-  scores:     { title: "Insights",   months: true,  load: () => import("./views/insights.js") },
-  categories: { title: "Categories",                load: () => import("./views/categories.js") },
-  account:    { title: "Account",                   load: () => import("./views/account.js") },
+  login:      { title: "Sign in",     public: true,  load: () => import("./views/login.js") },
+  onboarding: { title: "Welcome",     bare: true,    load: () => import("./views/onboarding.js") },
+  overview:   { title: "Home",        months: true,  load: () => import("./views/overview.js") },
+  ledger:     { title: "Ledger",      months: true,  load: () => import("./views/ledger.js") },
+  tx:         { title: "Transaction", bare: true,    load: () => import("./views/transaction-detail.js") },
+  import:     { title: "Import",                     load: () => import("./views/import.js") },
+  scan:       { title: "Import",                     load: () => import("./views/import.js") },
+  insights:   { title: "Insights",    months: true,  load: () => import("./views/insights.js") },
+  scores:     { title: "Insights",    months: true,  load: () => import("./views/insights.js") },
+  categories: { title: "Categories",                 load: () => import("./views/categories.js") },
+  account:    { title: "Account",                    load: () => import("./views/account.js") },
 };
 const DEFAULT_ROUTE = "overview";
 
@@ -27,23 +28,27 @@ export function isOnboardingPending(user) {
 }
 
 export function resolveRoute(hash, user, table = routes) {
-  const requested = hash.replace(/^#/, "");
-  const name = table[requested] ? requested : DEFAULT_ROUTE;
+  const raw = hash.replace(/^#/, "");
+  const [base, subId] = raw.split("/");
+  const isTxDetail = base === "tx" && Boolean(subId);
+  const name = isTxDetail ? "tx" : table[base] ? base : DEFAULT_ROUTE;
+  const params = isTxDetail ? { id: decodeURIComponent(subId) } : {};
 
-  if (!table[name].public && !user) return { name: "login", redirected: true };
+  if (!table[name].public && !user) return { name: "login", params: {}, redirected: true };
   if (user && table.onboarding && isOnboardingPending(user) && name !== "onboarding") {
-    return { name: "onboarding", redirected: true };
+    return { name: "onboarding", params: {}, redirected: true };
   }
   if (name === "onboarding" && user && !isOnboardingPending(user)) {
-    return { name: DEFAULT_ROUTE, redirected: true };
+    return { name: DEFAULT_ROUTE, params: {}, redirected: true };
   }
-  if (name === "login" && user) return { name: DEFAULT_ROUTE, redirected: true };
-  return { name, redirected: name !== requested };
+  if (name === "login" && user) return { name: DEFAULT_ROUTE, params: {}, redirected: true };
+  return { name, params, redirected: !isTxDetail && name !== raw };
 }
 
 function markActive(name) {
+  const navName = name === "tx" ? "ledger" : name;
   document.querySelectorAll("[data-route]").forEach((link) => {
-    if (link.dataset.route === name) link.setAttribute("aria-current", "page");
+    if (link.dataset.route === navName) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
 }
@@ -56,7 +61,7 @@ export function startRouter({ outlet, titleEl, announcer, controlsEl, table = ro
   let active = null;
 
   async function show() {
-    const { name, redirected } = resolveRoute(location.hash, getState().user, table);
+    const { name, params, redirected } = resolveRoute(location.hash, getState().user, table);
     const route = table[name];
     if (redirected) history.replaceState(null, "", `#${name}`);
 
@@ -71,9 +76,9 @@ export function startRouter({ outlet, titleEl, announcer, controlsEl, table = ro
     const { signal } = controller;
 
     if (document.body) document.body.dataset.view = name;
-    
+
     markActive(name);
-    const appName = window.FINANCE_CONFIG?.appName || "Senti";
+    const appName = window.FINANCE_CONFIG?.appName || "SyncHela";
     titleEl.textContent = route.title;
     document.title = `${route.title} · ${appName}`;
     if (route.months) teardownMonths = mountMonthNav(controlsEl);
@@ -87,7 +92,7 @@ export function startRouter({ outlet, titleEl, announcer, controlsEl, table = ro
       const view = await route.load();
       if (signal.aborted) return;
 
-      const result = await view.render(root, { signal });
+      const result = await view.render(root, { signal, params });
       if (signal.aborted) {
         if (typeof result === "function") result();
         return;

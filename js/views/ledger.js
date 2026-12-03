@@ -5,7 +5,6 @@ import { formatKES } from "../lib/money.js";
 import { formatDayLong, formatRange } from "../lib/dates.js";
 import { errorNotice, notice } from "../components/notice.js";
 import { transactionRow } from "../components/transaction-row.js";
-import { openTxDetailSheet } from "../components/tx-detail-sheet.js";
 
 export const PAGE_SIZE = 50;
 export const KINDS = [
@@ -151,6 +150,13 @@ export function render(outlet, { signal }) {
   const quickBtns = [...outlet.querySelectorAll("[data-quick-q]")];
 
   const filters = { kind: "all", q: "", category: "" };
+  const prefillQ = sessionStorage.getItem("synchela_ledger_q");
+  if (prefillQ) {
+    sessionStorage.removeItem("synchela_ledger_q");
+    filters.q = prefillQ;
+    searchEl.value = prefillQ;
+  }
+
   let rows = [];
   let total = 0;
   let summary = null;
@@ -247,8 +253,7 @@ export function render(outlet, { signal }) {
   listEl.addEventListener("click", (event) => {
     const row = event.target.closest("[data-tx-id]");
     if (!row) return;
-    const tx = rows.find((item) => String(item.id) === row.dataset.txId);
-    if (tx) openTxDetailSheet(tx, { onUpdated: () => load(true) });
+    location.hash = `#tx/${encodeURIComponent(row.dataset.txId)}`;
   });
 
   quickBtns.forEach((btn) =>
