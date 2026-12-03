@@ -58,8 +58,6 @@ function directionMeta(tx) {
       sign: "+",
       tone: "pos",
       status: "Received",
-      bg: "var(--pos-wash)",
-      fg: "var(--pos-ink)",
     };
   }
   if (tx.kind === "transfer") {
@@ -68,8 +66,6 @@ function directionMeta(tx) {
       sign: "",
       tone: "neutral",
       status: tx.to_account?.name ? `Moved to ${tx.to_account.name}` : "Transfer",
-      bg: "var(--accent-wash)",
-      fg: "var(--accent)",
     };
   }
   return {
@@ -77,8 +73,6 @@ function directionMeta(tx) {
     sign: "-",
     tone: "neg",
     status: "Sent",
-    bg: "var(--neg-wash)",
-    fg: "var(--neg-ink)",
   };
 }
 
@@ -98,7 +92,7 @@ export async function render(outlet, { signal, params }) {
   setHTML(
     outlet,
     html`
-      <div class="stack">
+      <div class="tx-detail-page">
         <div class="skeleton skeleton--strip"></div>
         <div class="skeleton skeleton--hero"></div>
         <div class="skeleton skeleton--card"></div>
@@ -109,17 +103,13 @@ export async function render(outlet, { signal, params }) {
   let tx = null;
   let categories = [];
 
-  async function fetchAll() {
+  try {
     const [txRes, acctRes] = await Promise.all([
       api.get(`/transactions/${encodeURIComponent(txId)}`, { signal }),
       api.get("/accounts", { signal }).catch(() => ({ accounts: [] })),
     ]);
     tx = txRes.transaction;
     categories = (acctRes.accounts || []).filter((a) => a.kind === tx.kind);
-  }
-
-  try {
-    await fetchAll();
   } catch (err) {
     if (isAbort(err)) return;
     setHTML(outlet, errorNotice(err));
@@ -139,62 +129,41 @@ export async function render(outlet, { signal, params }) {
         ? `${tx.account?.name || "Account"} → ${tx.to_account.name}`
         : tx.account?.name || "Account";
 
-    const rowStyle =
-      "display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.9rem 0; border-bottom: 1px solid var(--line);";
-    const lastRowStyle =
-      "display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.9rem 0;";
-    const leftGroupStyle = "display: flex; align-items: center; gap: 0.85rem; min-width: 0; flex: 1;";
-    const iconWrapStyle =
-      "width: 2.25rem; height: 2.25rem; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;";
-
     setHTML(
       outlet,
       html`
-        <div class="stack" style="padding-bottom: 2rem;">
-          <!-- Top App Bar -->
-          <header style="display: flex; align-items: center; justify-content: space-between; padding: 0.25rem 0;">
-            <div style="display: flex; align-items: center; gap: 0.65rem;">
-              <button type="button" id="tx-back-btn" class="icon-btn" aria-label="Back">←</button>
-              <h2 class="card-title" style="font-size: var(--fs-lg); margin: 0;">Transaction</h2>
+        <div class="tx-detail-page">
+          <header class="tx-topbar">
+            <div class="tx-topbar-left">
+              <button type="button" id="tx-back-btn" class="tx-ghost-btn" aria-label="Back">←</button>
+              <h2 class="tx-topbar-title">Transaction</h2>
             </div>
-            <button type="button" id="tx-share-btn" class="icon-btn" aria-label="Share receipt" title="Share receipt">
+            <button type="button" id="tx-share-btn" class="tx-ghost-btn" aria-label="Share receipt" title="Share receipt">
               ↗
             </button>
           </header>
 
-          <!-- Centered Hero Receipt Summary -->
-          <section style="text-align: center; padding: 0.75rem 0.5rem 0.25rem;">
-            <div
-              style="width: 3.5rem; height: 3.5rem; border-radius: 999px; background: ${dir.bg}; color: ${dir.fg}; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 0.75rem;"
-            >
+          <section class="tx-hero">
+            <div class="tx-hero-badge" data-tone="${dir.tone}">
               ${icon(dir.iconName)}
             </div>
 
-            <div>
-              <button
-                type="button"
-                id="tx-spotlight-jump"
-                style="background: none; border: 0; color: var(--ink); font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;"
-                title="View all-time history for ${cleanSpotlightQuery(tx)}"
-              >
-                <span>${tx.title}</span>
-                <span aria-hidden="true" style="color: var(--ink-3);">›</span>
-              </button>
-            </div>
-
-            <div
-              class="num"
-              style="font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin-top: 0.35rem; color: ${dir.tone === "pos"
-                ? "var(--pos-ink)"
-                : dir.tone === "neg"
-                  ? "var(--neg-ink)"
-                  : "var(--ink)"};"
+            <button
+              type="button"
+              id="tx-spotlight-jump"
+              class="tx-counterparty-btn"
+              title="View all-time history for ${cleanSpotlightQuery(tx)}"
             >
+              <span>${tx.title}</span>
+              <span class="tx-counterparty-chevron" aria-hidden="true">›</span>
+            </button>
+
+            <div class="tx-hero-amount num" data-tone="${dir.tone}">
               ${dir.sign}${formatKES(tx.amount_minor)}
             </div>
 
-            <p class="eyebrow" style="margin-top: 0.2rem; font-weight: 600;">${dir.status}</p>
-            <p class="eyebrow" style="margin-top: 0.15rem;">${formatTimestamp(tx)} · ${acctLine}</p>
+            <p class="tx-hero-status">${dir.status}</p>
+            <p class="tx-hero-meta">${formatTimestamp(tx)} · ${acctLine}</p>
           </section>
 
           ${isUncategorised && ruleTarget
@@ -208,55 +177,54 @@ export async function render(outlet, { signal, params }) {
               `
             : ""}
 
-          <!-- Details Card -->
-          <div class="stack" style="gap: 0.45rem;">
-            <h3 class="eyebrow" style="padding-left: 0.25rem; font-weight: 700;">Details</h3>
-            <section class="card" style="padding: 0.25rem 1.15rem;">
-              <div style="${rowStyle}">
-                <div style="${leftGroupStyle}">
-                  <span style="${iconWrapStyle}">${icon("bank")}</span>
-                  <div>
-                    <div style="font-weight: 600; font-size: var(--fs-sm);">Account</div>
-                    <div class="eyebrow">${acctLine}</div>
+          <div class="tx-section">
+            <h3 class="tx-section-label">Details</h3>
+            <section class="tx-group-card">
+              <div class="tx-item">
+                <div class="tx-item-left">
+                  <span class="tx-item-icon">${icon("bank")}</span>
+                  <div class="tx-item-body">
+                    <div class="tx-item-title">Account</div>
+                    <div class="tx-item-sub">${acctLine}</div>
                   </div>
                 </div>
               </div>
 
               ${tx.external_ref
                 ? html`
-                    <div style="${rowStyle}">
-                      <div style="${leftGroupStyle}">
-                        <span style="${iconWrapStyle}">#</span>
-                        <div>
-                          <div style="font-weight: 600; font-size: var(--fs-sm);">Reference code</div>
-                          <div class="eyebrow num" style="letter-spacing: 0.03em;">${tx.external_ref}</div>
+                    <div class="tx-item">
+                      <div class="tx-item-left">
+                        <span class="tx-item-icon">#</span>
+                        <div class="tx-item-body">
+                          <div class="tx-item-title">Reference code</div>
+                          <div class="tx-item-sub num">${tx.external_ref}</div>
                         </div>
                       </div>
-                      <button type="button" id="tx-copy-ref" class="icon-btn" aria-label="Copy reference code" title="Copy code">
+                      <button type="button" id="tx-copy-ref" class="tx-ghost-btn" aria-label="Copy reference code" title="Copy code">
                         ⧉
                       </button>
                     </div>
                   `
                 : ""}
 
-              <div style="${tx.balance_after_minor != null ? rowStyle : lastRowStyle}">
-                <div style="${leftGroupStyle}">
-                  <span style="${iconWrapStyle}">${icon("tag")}</span>
-                  <div>
-                    <div style="font-weight: 600; font-size: var(--fs-sm);">Transaction fee</div>
-                    <div class="eyebrow num">${formatKES(tx.fee_minor || 0)}</div>
+              <div class="tx-item">
+                <div class="tx-item-left">
+                  <span class="tx-item-icon">${icon("tag")}</span>
+                  <div class="tx-item-body">
+                    <div class="tx-item-title">Transaction fee</div>
+                    <div class="tx-item-sub num">${formatKES(tx.fee_minor || 0)}</div>
                   </div>
                 </div>
               </div>
 
               ${tx.balance_after_minor != null
                 ? html`
-                    <div style="${lastRowStyle}">
-                      <div style="${leftGroupStyle}">
-                        <span style="${iconWrapStyle}">${icon("wallet")}</span>
-                        <div>
-                          <div style="font-weight: 600; font-size: var(--fs-sm);">Balance after</div>
-                          <div class="eyebrow num">${formatKES(tx.balance_after_minor)}</div>
+                    <div class="tx-item">
+                      <div class="tx-item-left">
+                        <span class="tx-item-icon">${icon("wallet")}</span>
+                        <div class="tx-item-body">
+                          <div class="tx-item-title">Balance after</div>
+                          <div class="tx-item-sub num">${formatKES(tx.balance_after_minor)}</div>
                         </div>
                       </div>
                     </div>
@@ -265,42 +233,39 @@ export async function render(outlet, { signal, params }) {
             </section>
           </div>
 
-          <!-- Your Notes & Classification Card -->
-          <div class="stack" style="gap: 0.45rem;">
-            <h3 class="eyebrow" style="padding-left: 0.25rem; font-weight: 700;">Your notes</h3>
-            <section class="card" style="padding: 0.25rem 1.15rem;">
-              <!-- Name / Title -->
-              <div style="${rowStyle}">
-                <div style="${leftGroupStyle}">
-                  <span style="${iconWrapStyle}">✎</span>
-                  <div style="flex: 1; min-width: 0;">
-                    <div style="font-weight: 600; font-size: var(--fs-sm);">Name</div>
+          <div class="tx-section">
+            <h3 class="tx-section-label">Your notes</h3>
+            <section class="tx-group-card">
+              <div class="tx-item">
+                <div class="tx-item-left">
+                  <span class="tx-item-icon">✎</span>
+                  <div class="tx-item-body">
+                    <div class="tx-item-title">Name</div>
                     ${editingField === "title"
                       ? html`
-                          <form id="tx-title-form" style="display: flex; gap: 0.5rem; margin-top: 0.4rem;">
+                          <form id="tx-title-form" class="tx-inline-form">
                             <input class="input" name="title" value="${tx.title}" required autofocus>
                             <button type="submit" class="btn btn-primary">Save</button>
                           </form>
                         `
-                      : html`<div class="eyebrow">${tx.title}</div>`}
+                      : html`<div class="tx-item-sub">${tx.title}</div>`}
                   </div>
                 </div>
                 ${editingField === "title"
                   ? ""
-                  : html`<button type="button" class="icon-btn" data-edit-field="title" aria-label="Edit name">✎</button>`}
+                  : html`<button type="button" class="tx-ghost-btn" data-edit-field="title" aria-label="Edit name">✎</button>`}
               </div>
 
-              <!-- Category -->
               ${categories.length > 0
                 ? html`
-                    <div style="${rowStyle}">
-                      <div style="${leftGroupStyle}">
-                        <span style="${iconWrapStyle}">${icon("tag")}</span>
-                        <div style="flex: 1; min-width: 0;">
-                          <div style="font-weight: 600; font-size: var(--fs-sm);">Category</div>
+                    <div class="tx-item">
+                      <div class="tx-item-left">
+                        <span class="tx-item-icon">${icon("tag")}</span>
+                        <div class="tx-item-body">
+                          <div class="tx-item-title">Category</div>
                           ${editingField === "category"
                             ? html`
-                                <form id="tx-cat-form" class="stack" style="margin-top: 0.45rem; gap: 0.5rem;">
+                                <form id="tx-cat-form" class="tx-inline-stack">
                                   <select class="input" name="category_id">
                                     ${categories.map(
                                       (c) =>
@@ -309,7 +274,7 @@ export async function render(outlet, { signal, params }) {
                                   </select>
                                   ${ruleTarget
                                     ? html`
-                                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: var(--fs-xs); color: var(--ink-2);">
+                                        <label class="tx-rule-check">
                                           <input type="checkbox" name="remember_rule" checked>
                                           <span>Always categorize <strong>${ruleTarget.label}</strong> this way</span>
                                         </label>
@@ -318,51 +283,49 @@ export async function render(outlet, { signal, params }) {
                                   <button type="submit" class="btn btn-primary">Apply category</button>
                                 </form>
                               `
-                            : html`<div class="eyebrow">${tx.category || "Uncategorised"}</div>`}
+                            : html`<div class="tx-item-sub">${tx.category || "Uncategorised"}</div>`}
                         </div>
                       </div>
                       ${editingField === "category"
                         ? ""
-                        : html`<button type="button" class="icon-btn" data-edit-field="category" aria-label="Change category">›</button>`}
+                        : html`<button type="button" class="tx-ghost-btn" data-edit-field="category" aria-label="Change category">›</button>`}
                     </div>
                   `
                 : ""}
 
-              <!-- Note -->
-              <div style="${tx.note ? rowStyle : lastRowStyle}">
-                <div style="${leftGroupStyle}">
-                  <span style="${iconWrapStyle}">≡</span>
-                  <div style="flex: 1; min-width: 0;">
-                    <div style="font-weight: 600; font-size: var(--fs-sm);">Note</div>
+              <div class="tx-item">
+                <div class="tx-item-left">
+                  <span class="tx-item-icon">≡</span>
+                  <div class="tx-item-body">
+                    <div class="tx-item-title">Note</div>
                     ${editingField === "note"
                       ? html`
-                          <form id="tx-note-form" style="display: flex; gap: 0.5rem; margin-top: 0.4rem;">
+                          <form id="tx-note-form" class="tx-inline-form">
                             <input class="input" name="note" value="${tx.note || ""}" placeholder="Add a note…" autofocus>
                             <button type="submit" class="btn btn-primary">Save</button>
                           </form>
                         `
-                      : html`<div class="eyebrow">${tx.note || "Add a note"}</div>`}
+                      : html`<div class="tx-item-sub">${tx.note || "Add a note"}</div>`}
                   </div>
                 </div>
                 ${editingField === "note"
                   ? ""
-                  : html`<button type="button" class="icon-btn" data-edit-field="note" aria-label="Edit note">✎</button>`}
+                  : html`<button type="button" class="tx-ghost-btn" data-edit-field="note" aria-label="Edit note">✎</button>`}
               </div>
 
-              <!-- Original SMS / Statement Narration -->
               ${tx.note
                 ? html`
-                    <div style="${lastRowStyle}">
-                      <div style="${leftGroupStyle}">
-                        <span style="${iconWrapStyle}">💬</span>
-                        <div style="flex: 1; min-width: 0;">
-                          <div style="font-weight: 600; font-size: var(--fs-sm);">Original statement / SMS narration</div>
+                    <div class="tx-item">
+                      <div class="tx-item-left">
+                        <span class="tx-item-icon">💬</span>
+                        <div class="tx-item-body">
+                          <div class="tx-item-title">Original statement / SMS narration</div>
                           ${showRawNarration
-                            ? html`<p class="eyebrow" style="margin-top: 0.35rem; word-break: break-word;">${tx.note}</p>`
-                            : html`<div class="eyebrow">Tap to inspect raw source text</div>`}
+                            ? html`<div class="tx-item-sub">${tx.note}</div>`
+                            : html`<div class="tx-item-sub">Tap to inspect raw source text</div>`}
                         </div>
                       </div>
-                      <button type="button" id="tx-toggle-raw" class="icon-btn" aria-label="Toggle raw text">
+                      <button type="button" id="tx-toggle-raw" class="tx-ghost-btn" aria-label="Toggle raw text">
                         ${showRawNarration ? "▴" : "›"}
                       </button>
                     </div>
@@ -374,7 +337,6 @@ export async function render(outlet, { signal, params }) {
       `,
     );
 
-    // Wire events
     outlet.querySelector("#tx-back-btn")?.addEventListener("click", () => {
       if (window.history.length > 1) window.history.back();
       else location.hash = "#ledger";
