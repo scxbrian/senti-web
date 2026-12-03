@@ -1907,3 +1907,50 @@ body[data-view="onboarding"] .workspace {
 .file-drop input[type="file"] {
   display: none;
 }
+
+/* CSP-safe native progress bars for Insights */
+.insight-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  overflow: hidden;
+  display: block;
+}
+
+.insight-progress::-webkit-progress-bar {
+  background: var(--track);
+  border-radius: var(--r-pill);
+}
+
+.insight-progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--r-pill);
+  transition: width 0.25s ease;
+}
+
+.insight-progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: var(--r-pill);
+}
+
+.insight-cp-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.25rem 0.35rem;
+  margin-inline: -0.35rem;
+  border-radius: var(--r-tile);
+  cursor: pointer;
+}
+
+.insight-cp-btn:hover {
+  background: var(--surface-2);
+}
