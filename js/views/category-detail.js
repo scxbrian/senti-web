@@ -18,6 +18,12 @@ function groupByDay(rows) {
   return groups;
 }
 
+function defaultSearchHint(catName) {
+  // e.g. "Shop - Said Issa" -> "Said Issa"
+  const parts = String(catName || "").split(/\s+[-–—]\s+/);
+  return (parts.length > 1 ? parts[parts.length - 1] : catName).trim();
+}
+
 export async function render(outlet, { signal, params }) {
   const catId = params?.id;
   if (!catId) {
@@ -55,6 +61,168 @@ export async function render(outlet, { signal, params }) {
     sum.first_seen && sum.last_seen
       ? formatRange(sum.first_seen, sum.last_seen)
       : "All recorded history";
+
+  let pickerOpen = false;
+  let pickerQuery = defaultSearchHint(cat.name);
+  let pickerResults = [];
+  let pickerLoading = false;
+  const selectedIds = new Set();
+  let searchTimer = null;
+  let activeSearchCtrl = null;
+
+  function renderPickerBody() {
+    const container = outlet.querySelector("#cat-picker-results");
+    const countBar = outlet.querySelector("#cat-picker-actions");
+    if (!container || !countBar) return;
+
+    if (pickerLoading) {
+      setHTML(container, html`<p class="eyebrow">Searching transactions…</p>`);
+      countBar.replaceChildren();
+      return;
+    }
+
+    if (pickerResults.length === 0) {
+      setHTML(
+        container,
+        html`<p class="eyebrow">No ${cat.kind} transactions match "${pickerQuery}".</p>`,
+      );
+      countBar.replaceChildren();
+      return;
+    }
+
+    const selectable = pickerResults.filter((r) => r.category !== cat.name);
+    const allSelectableChecked =
+      selectable.length > 0 && selectable.every((r) => selectedIds.has(r.id));
+
+    setHTML(
+      countBar,
+      html`
+        <div class="cat-pick-bar">
+          <label class="cat-pick-check">
+            <input
+              type="checkbox"
+              id="cat-pick-all"
+              ?checked="${allSelectableChecked}"
+              ?disabled="${selectable.length === 0}"
+            >
+            <span>
+              ${selectable.length === 0
+                ? "All matching entries already added"
+                : `Select all (${selectable.length})`}
+            </span>
+          </label>
+          <button
+            type="button"
+            id="cat-pick-apply"
+            class="btn btn-primary"
+            ?disabled="${selectedIds.size === 0}"
+          >
+            Add ${selectedIds.size > 0 ? `${selectedIds.size} ` : ""}selected
+          </button>
+        </div>
+      `,
+    );
+
+    setHTML(
+      container,
+      html`
+        <ul class="rows">
+          ${pickerResults.map((row) => {
+            const alreadyIn = row.category === cat.name;
+            const checked = alreadyIn || selectedIds.has(row.id);
+            return html`
+              <li>
+                <label class="cat-pick-row" data-already="${alreadyIn ? "true" : "false"}">
+                  <input
+                    type="checkbox"
+                    data-pick-id="${row.id}"
+                    ?checked="${checked}"
+                    ?disabled="${alreadyIn}"
+                  >
+                  <div class="row-main">
+                    <span class="row-title">${row.title}</span>
+                    <span class="row-meta">
+                      ${formatDayLong(row.occurred_on)} · ${row.account?.name || "Account"}
+                      ${alreadyIn ? " · Already in category" : ` · Currently: ${row.category || "Uncategorised"}`}
+                    </span>
+                  </div>
+                  <span class="amount num">${formatKES(row.amount_minor, { cents: false })}</span>
+                </label>
+              </li>
+            `;
+          })}
+        </ul>
+      `,
+    );
+
+    outlet.querySelector("#cat-pick-all")?.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        selectable.forEach((r) => selectedIds.add(r.id));
+      } else {
+        selectable.forEach((r) => selectedIds.delete(r.id));
+      }
+      renderPickerBody();
+    });
+
+    container.querySelectorAll("[data-pick-id]").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        const id = cb.dataset.pickId;
+        if (cb.checked) selectedIds.add(id);
+        else selectedIds.delete(id);
+        renderPickerBody();
+      }),
+    );
+
+    outlet.querySelector("#cat-pick-apply")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (selectedIds.size === 0) return;
+      btn.disabled = true;
+      try {
+        const res = await api.post(`/categories/${encodeURIComponent(cat.id)}/entries`, {
+          transaction_ids: [...selectedIds],
+        });
+        const count = res?.updated ?? selectedIds.size;
+        showToast(`Added ${count} ${count === 1 ? "entry" : "entries"} to ${cat.name}.`);
+        await render(outlet, { signal, params });
+      } catch (err) {
+        showToast(err?.message || "Could not add selected entries.");
+        btn.disabled = false;
+      }
+    });
+  }
+
+  async function runPickerSearch(q) {
+    activeSearchCtrl?.abort();
+    const ctrl = new AbortController();
+    activeSearchCtrl = ctrl;
+    signal.addEventListener("abort", () => ctrl.abort(), { once: true });
+
+    pickerLoading = true;
+    selectedIds.clear();
+    renderPickerBody();
+
+    try {
+      const query = {
+        all_time: true,
+        kind: cat.kind,
+        limit: 100,
+        offset: 0,
+      };
+      if (q && q.trim()) query.q = q.trim();
+      const res = await api.get("/transactions", { query, signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      pickerResults = res.transactions || [];
+    } catch (err) {
+      if (isAbort(err)) return;
+      pickerResults = [];
+      showToast(err?.message || "Search failed.");
+    } finally {
+      if (!ctrl.signal.aborted) {
+        pickerLoading = false;
+        renderPickerBody();
+      }
+    }
+  }
 
   setHTML(
     outlet,
@@ -111,13 +279,32 @@ export async function render(outlet, { signal, params }) {
         <section class="card stack" aria-label="Category transactions">
           <div class="card-head">
             <h3 class="card-title">Transactions</h3>
-            <span class="eyebrow">${txs.length} shown</span>
+            <div class="chips">
+              <span class="eyebrow">${txs.length} shown</span>
+              <button type="button" id="cat-toggle-picker" class="btn btn-primary">
+                + Add entries
+              </button>
+            </div>
+          </div>
+
+          <div id="cat-picker-panel" class="cat-picker-panel stack" hidden>
+            <input
+              id="cat-picker-search"
+              class="input"
+              type="search"
+              value="${pickerQuery}"
+              placeholder="Search name, phone, paybill, or till to select entries…"
+              aria-label="Search transactions to add"
+              autocomplete="off"
+            >
+            <div id="cat-picker-actions"></div>
+            <div id="cat-picker-results"></div>
           </div>
 
           ${txs.length === 0
             ? notice({
                 title: "No entries in this category yet",
-                body: "Assign transactions to this category from any transaction receipt screen.",
+                body: "Tap + Add entries above to search and select transactions for this category.",
               })
             : html`
                 <div>
@@ -135,6 +322,28 @@ export async function render(outlet, { signal, params }) {
       </div>
     `,
   );
+
+  const pickerPanel = outlet.querySelector("#cat-picker-panel");
+  const pickerToggleBtn = outlet.querySelector("#cat-toggle-picker");
+  const pickerSearchInput = outlet.querySelector("#cat-picker-search");
+
+  pickerToggleBtn?.addEventListener("click", () => {
+    pickerOpen = !pickerOpen;
+    pickerPanel.hidden = !pickerOpen;
+    pickerToggleBtn.textContent = pickerOpen ? "Close" : "+ Add entries";
+    if (pickerOpen) {
+      pickerSearchInput?.focus();
+      runPickerSearch(pickerQuery);
+    } else {
+      activeSearchCtrl?.abort();
+    }
+  });
+
+  pickerSearchInput?.addEventListener("input", () => {
+    pickerQuery = pickerSearchInput.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => runPickerSearch(pickerQuery), 250);
+  });
 
   outlet.querySelector("#cat-back-btn")?.addEventListener("click", () => {
     if (window.history.length > 1) window.history.back();
@@ -165,8 +374,14 @@ export async function render(outlet, { signal, params }) {
   });
 
   outlet.addEventListener("click", (event) => {
+    if (event.target.closest("#cat-picker-panel")) return;
     const row = event.target.closest("[data-tx-id]");
     if (!row) return;
     location.hash = `#tx/${encodeURIComponent(row.dataset.txId)}`;
   });
+
+  return () => {
+    clearTimeout(searchTimer);
+    activeSearchCtrl?.abort();
+  };
 }
