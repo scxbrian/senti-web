@@ -129,14 +129,13 @@ export async function render(outlet, { signal, params }) {
         <ul class="rows">
           ${pickerResults.map((row) => {
             const alreadyIn = row.category === cat.name;
-            const checked = alreadyIn || selectedIds.has(row.id);
             return html`
               <li>
                 <label class="cat-pick-row" data-already="${alreadyIn ? "true" : "false"}">
                   <input
                     type="checkbox"
                     data-pick-id="${row.id}"
-                    ?checked="${checked}"
+                    data-already-in="${alreadyIn ? "true" : "false"}"
                     ?disabled="${alreadyIn}"
                   >
                   <div class="row-main">
@@ -154,6 +153,30 @@ export async function render(outlet, { signal, params }) {
         </ul>
       `,
     );
+
+    const allBox = outlet.querySelector("#cat-pick-all");
+    if (allBox) {
+      allBox.checked = allSelectableChecked;
+      allBox.addEventListener("change", (e) => {
+        if (e.target.checked) {
+          selectable.forEach((r) => selectedIds.add(r.id));
+        } else {
+          selectable.forEach((r) => selectedIds.delete(r.id));
+        }
+        renderPickerBody();
+      });
+    }
+
+    container.querySelectorAll("[data-pick-id]").forEach((cb) => {
+      const id = cb.dataset.pickId;
+      const alreadyIn = cb.dataset.alreadyIn === "true";
+      cb.checked = alreadyIn || selectedIds.has(id);
+      cb.addEventListener("change", () => {
+        if (cb.checked) selectedIds.add(id);
+        else selectedIds.delete(id);
+        renderPickerBody();
+      });
+    });
 
     outlet.querySelector("#cat-pick-all")?.addEventListener("change", (e) => {
       if (e.target.checked) {

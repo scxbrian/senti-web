@@ -2000,6 +2000,11 @@ body[data-view="onboarding"] .workspace {
   background: var(--surface-2);
 }
 
+.cat-pick-row:has(input:checked:not(:disabled)) {
+  background: var(--accent-wash, var(--surface-2));
+  outline: 1px solid var(--accent);
+}
+
 .cat-pick-row[data-already="true"] {
   opacity: 0.55;
 }
