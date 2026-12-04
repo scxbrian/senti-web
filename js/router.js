@@ -14,6 +14,7 @@ export const routes = {
   insights:   { title: "Insights",    months: true,  load: () => import("./views/insights.js") },
   scores:     { title: "Insights",    months: true,  load: () => import("./views/insights.js") },
   categories: { title: "Categories",                 load: () => import("./views/categories.js") },
+  category:   { title: "Category",    bare: true,    load: () => import("./views/category-detail.js") },
   account:    { title: "Account",                    load: () => import("./views/account.js") },
 };
 const DEFAULT_ROUTE = "overview";
@@ -31,8 +32,9 @@ export function resolveRoute(hash, user, table = routes) {
   const raw = hash.replace(/^#/, "");
   const [base, subId] = raw.split("/");
   const isTxDetail = base === "tx" && Boolean(subId);
-  const name = isTxDetail ? "tx" : table[base] ? base : DEFAULT_ROUTE;
-  const params = isTxDetail ? { id: decodeURIComponent(subId) } : {};
+  const isCatDetail = base === "category" && Boolean(subId);
+  const name = isTxDetail ? "tx" : isCatDetail ? "category" : table[base] ? base : DEFAULT_ROUTE;
+  const params = isTxDetail || isCatDetail ? { id: decodeURIComponent(subId) } : {};
 
   if (!table[name].public && !user) return { name: "login", params: {}, redirected: true };
   if (user && table.onboarding && isOnboardingPending(user) && name !== "onboarding") {
@@ -42,11 +44,11 @@ export function resolveRoute(hash, user, table = routes) {
     return { name: DEFAULT_ROUTE, params: {}, redirected: true };
   }
   if (name === "login" && user) return { name: DEFAULT_ROUTE, params: {}, redirected: true };
-  return { name, params, redirected: !isTxDetail && name !== raw };
+  return { name, params, redirected: !isTxDetail && !isCatDetail && name !== raw };
 }
 
 function markActive(name) {
-  const navName = name === "tx" ? "ledger" : name;
+  const navName = name === "tx" ? "ledger" : name === "category" ? "categories" : name;
   document.querySelectorAll("[data-route]").forEach((link) => {
     if (link.dataset.route === navName) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");

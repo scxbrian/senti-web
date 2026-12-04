@@ -122,7 +122,7 @@ export async function render(outlet, { signal, params }) {
 
   function paint() {
     const dir = directionMeta(tx);
-    const ruleTarget = tx.kind === "expense" ? extractRuleTarget(tx) : null;
+    const ruleTarget = tx.kind === "expense" || tx.kind === "income" ? extractRuleTarget(tx) : null;    
     const acctLine =
       tx.kind === "transfer" && tx.to_account?.name
         ? `${tx.account?.name || "Account"} → ${tx.to_account.name}`
