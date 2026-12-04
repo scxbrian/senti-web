@@ -12,15 +12,9 @@ const KINDS = [
 
 const STATEMENT_PROVIDERS = [
   { id: "auto", name: "Auto-detect", tag: "Smart match", keywords: "auto detect any" },
-  { id: "mpesa", name: "M-Pesa", tag: "Mobile money", keywords: "safaricom mpesa m-pesa till paybill" },
-  { id: "coop", name: "Co-operative Bank (Yea App)", tag: "Bank", keywords: "co-op coop cooperative yea app bank" },
-  { id: "etica", name: "Etica Money Market Fund", tag: "MMF", keywords: "etica mmf wealth money market" },
-  { id: "cytonn", name: "Cytonn Money Market Fund", tag: "MMF", keywords: "cytonn cmmf mmf money market" },
-  { id: "kcb", name: "KCB Bank", tag: "Bank", keywords: "kcb kenya commercial bank" },
-  { id: "equity", name: "Equity Bank", tag: "Bank", keywords: "equity bank equitel" },
-  { id: "ncba", name: "NCBA Bank / Loop", tag: "Bank", keywords: "ncba loop bank" },
-  { id: "absa", name: "Absa Bank Kenya", tag: "Bank", keywords: "absa barclays bank" },
-  { id: "stanchart", name: "Standard Chartered", tag: "Bank", keywords: "standard chartered stanchart sc bank" },
+  { id: "mpesa", name: "Safaricom M-Pesa", tag: "Mobile money", keywords: "safaricom mpesa m-pesa till paybill" },
+  { id: "coop", name: "Co-operative Bank", tag: "Bank", keywords: "co-op coop cooperative yea app bank" },
+  { id: "etica", name: "Etica Capital MMF", tag: "MMF", keywords: "etica mmf wealth money market" },
 ];
 
 function todayIso() {
@@ -34,7 +28,7 @@ function todayIso() {
 function runBackgroundStatementImport(file, { provider, accountId }) {
   const fd = new FormData();
   fd.append("file", file);
-  if (provider && provider !== "auto") fd.append("provider", provider);
+  fd.append("provider_key", provider || "auto");
   if (accountId) fd.append("account_id", accountId);
 
   showToast("Your statement is being processed in the background. Please be patient, large files may take a while.");

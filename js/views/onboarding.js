@@ -176,6 +176,7 @@ export function render(outlet) {
     const password = pdfForm.elements.pdf_password?.value || "";
     const fd = new FormData();
     fd.append("file", file);
+    fd.append("provider_key", "auto");
     if (password) fd.append("password", password);
 
     uploadBtn.disabled = true;
