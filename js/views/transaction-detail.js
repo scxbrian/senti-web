@@ -123,7 +123,6 @@ export async function render(outlet, { signal, params }) {
   function paint() {
     const dir = directionMeta(tx);
     const ruleTarget = tx.kind === "expense" ? extractRuleTarget(tx) : null;
-    const isUncategorised = tx.kind === "expense" && (!tx.category || tx.category === "Uncategorised");
     const acctLine =
       tx.kind === "transfer" && tx.to_account?.name
         ? `${tx.account?.name || "Account"} → ${tx.to_account.name}`
@@ -164,18 +163,10 @@ export async function render(outlet, { signal, params }) {
 
             <p class="tx-hero-status">${dir.status}</p>
             <p class="tx-hero-meta">${formatTimestamp(tx)} · ${acctLine}</p>
+            ${tx.exclude_from_totals
+              ? html`<span class="tx-excluded-pill">Excluded from totals</span>`
+              : ""}
           </section>
-
-          ${isUncategorised && ruleTarget
-            ? html`
-                <div class="notice">
-                  <strong>${ruleTarget.isPhone ? "Personal phone transfer" : "Uncategorised payment"}</strong>
-                  <p class="eyebrow">
-                    Tap <strong>Category</strong> below to classify ${ruleTarget.label} and auto-remember future entries.
-                  </p>
-                </div>
-              `
-            : ""}
 
           <div class="tx-section">
             <h3 class="tx-section-label">Details</h3>
@@ -313,6 +304,27 @@ export async function render(outlet, { signal, params }) {
                   : html`<button type="button" class="tx-ghost-btn" data-edit-field="note" aria-label="Edit note">✎</button>`}
               </div>
 
+              <div class="tx-item">
+                <div class="tx-item-left">
+                  <span class="tx-item-icon">⊘</span>
+                  <div class="tx-item-body">
+                    <div class="tx-item-title">Count in totals</div>
+                    <div class="tx-item-sub">
+                      ${tx.exclude_from_totals
+                        ? "Excluded from income, spending, and insights"
+                        : "Included in period income, spending, and insights"}
+                    </div>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  id="tx-count-totals"
+                  class="tx-switch"
+                  aria-label="Count in totals"
+                  ?checked="${!tx.exclude_from_totals}"
+                >
+              </div>
+
               ${tx.note
                 ? html`
                     <div class="tx-item">
@@ -368,6 +380,22 @@ export async function render(outlet, { signal, params }) {
       if (!tx.external_ref) return;
       await navigator.clipboard?.writeText(tx.external_ref);
       showToast(`Copied ${tx.external_ref}`);
+    });
+
+    outlet.querySelector("#tx-count-totals")?.addEventListener("change", async (e) => {
+      const nextExcluded = !e.target.checked;
+      e.target.disabled = true;
+      try {
+        await api.patch(`/transactions/${tx.id}`, { exclude_from_totals: nextExcluded });
+        tx.exclude_from_totals = nextExcluded;
+        showToast(nextExcluded ? "Excluded from totals." : "Included in totals.");
+        paint();
+      } catch (err) {
+        e.target.checked = !nextExcluded;
+        showToast(err?.message || "Could not update setting.");
+      } finally {
+        e.target.disabled = false;
+      }
     });
 
     outlet.querySelector("#tx-toggle-raw")?.addEventListener("click", () => {
