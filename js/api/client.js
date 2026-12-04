@@ -121,6 +121,7 @@ export async function request(path, { method = "GET", query, body, signal, timeo
 export const api = {
   get: (path, opts) => request(path, { ...opts, method: "GET" }),
   post: (path, body, opts) => request(path, { ...opts, method: "POST", body }),
+  upload: (path, formData, opts) => request(path, { timeoutMs: 120000, ...opts, method: "POST", body: formData }),
   patch: (path, body, opts) => request(path, { ...opts, method: "PATCH", body }),
   put: (path, body, opts) => request(path, { ...opts, method: "PUT", body }),
   delete: (path, opts) => request(path, { ...opts, method: "DELETE" }),
