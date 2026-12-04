@@ -1,8 +1,10 @@
 import { html, setHTML } from "../lib/dom.js";
 import { api, isAbort } from "../api/client.js";
+import { trackImportJob } from "../lib/import-jobs.js";
 import { formatKES, toMinor } from "../lib/money.js";
 import { openEntrySheet } from "../components/entry-sheet.js";
 import { showToast } from "../components/toast.js";
+
 
 const CATEGORY_LABELS = {
   mobile_money: "Mobile Money (M-Pesa, Airtel)",
@@ -367,20 +369,21 @@ export async function render(outlet, { signal } = {}) {
 
     try {
       const res = await api.upload("/import/statement", fd);
-      const parts = [
-        `${res.account_name}: ${res.imported} imported`,
-        res.overwritten ? `${res.overwritten} SMS records updated` : null,
-        res.duplicates_skipped ? `${res.duplicates_skipped} duplicates skipped` : null,
-        "Live balance preserved",
-      ].filter(Boolean);
-      stmtResultEl.textContent = parts.join(" · ");
-      stmtResultEl.hidden = false;
-      showToast("Statement imported cleanly.");
+      if (res?.job_id) {
+        trackImportJob(res);
+        stmtResultEl.textContent = "Uploaded! Processing in the background — feel free to keep browsing.";
+        stmtResultEl.hidden = false;
+        showToast("Statement queued. We'll notify you as soon as it's ready.");
+      } else {
+        stmtResultEl.textContent = `${res.account_name}: ${res.imported} imported · Live balance preserved`;
+        stmtResultEl.hidden = false;
+        showToast("Statement imported cleanly.");
+      }
       stmtForm.reset();
       populateProviders();
       stmtFileLabel.textContent = "3. Choose statement PDF (max 10 MB)…";
     } catch (err) {
-      stmtResultEl.textContent = err?.message || "Could not import statement PDF.";
+      stmtResultEl.textContent = err?.message || "Could not upload statement PDF.";
       stmtResultEl.hidden = false;
     } finally {
       stmtSubmitBtn.disabled = false;

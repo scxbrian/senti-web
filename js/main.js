@@ -6,6 +6,7 @@ import { checkConnection } from "./api/health.js";
 import { getState, setState, subscribe } from "./state.js";
 import { startRouter } from "./router.js";
 import { api } from "./api/client.js";
+import { resumeImportJobs } from "./lib/import-jobs.js";
 
 const IDLE_LIMIT_MS = 15 * 60 * 1000;
 const LAST_ACTIVE_KEY = "synchela_last_active";
@@ -244,6 +245,8 @@ async function boot() {
     announcer: $("#route-announcer"),
     controlsEl: $("#topbar-controls"),
   });
+
+  resumeImportJobs();
 
   refreshConnection();
   window.addEventListener("online", refreshConnection);

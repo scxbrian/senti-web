@@ -2,6 +2,7 @@ import { $, html, setHTML } from "../lib/dom.js";
 import { toMinor } from "../lib/money.js";
 import { api } from "../api/client.js";
 import { showToast } from "./toast.js";
+import { trackImportJob } from "../lib/import-jobs.js";
 
 const KINDS = [
   ["expense", "Expense"],
@@ -31,23 +32,21 @@ function runBackgroundStatementImport(file, { provider, accountId }) {
   fd.append("provider_key", provider || "auto");
   if (accountId) fd.append("account_id", accountId);
 
-  showToast("Your statement is being processed in the background. Please be patient, large files may take a while.");
+  showToast("Uploading statement…");
 
-  // Fire-and-forget from the modal so the user isn't blocked waiting on large PDFs
   api
     .upload("/import/statement", fd)
     .then((res) => {
-      const count = res?.imported ?? res?.count ?? res?.transactions_imported;
-      const msg =
-        typeof count === "number"
-          ? `Statement finished processing (${count} transactions imported).`
-          : "Statement finished processing.";
-      showToast(msg);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      if (res?.job_id) {
+        trackImportJob(res);
+        showToast("Processing in background — keep browsing.");
+      } else {
+        showToast("Statement finished processing.");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      }
     })
     .catch((err) => {
-      const detail = err?.message || "Statement processing failed or timed out.";
-      showToast(detail);
+      showToast(err?.message || "Statement upload failed.");
     });
 }
 
