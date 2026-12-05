@@ -345,10 +345,10 @@
   font-weight: 700;
 }
 
-.row-meta {
-  color: var(--ink-3);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+.notice .row-meta {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .row-action {

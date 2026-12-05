@@ -5,6 +5,7 @@ import { getState, setState } from "../state.js";
 import { showToast } from "../components/toast.js";
 import { icon } from "../components/icon.js";
 import { formatKES } from "../lib/money.js";
+import { formatDayLong } from "../lib/dates.js";
 
 const THEME_KEY = "ft-theme";
 
@@ -27,37 +28,89 @@ function applyTheme(next) {
   syncThemeColor();
 }
 
+function formatMismatchDate(iso) {
+  if (!iso) return "";
+  const day = String(iso).slice(0, 10);
+  const timeMatch = String(iso).match(/T(\d{2}:\d{2})/);
+  const dayLabel = formatDayLong(day);
+  return timeMatch ? `${dayLabel} · ${timeMatch[1]}` : dayLabel;
+}
+
+function renderMismatchItem(m) {
+  const title = m.title || (m.reference ? `Ref ${m.reference}` : "Synced message");
+  const dateStr = formatMismatchDate(m.occurred_at);
+  const refPart = m.reference ? ` · ${m.reference}` : "";
+  const stepJump = Number(m.step_delta_minor || 0);
+  const cumDelta = Number(m.delta_minor || 0);
+  const badgeText = m.is_root_cause
+    ? `Jump ${formatKES(stepJump, { sign: true })}`
+    : `Carried ${formatKES(cumDelta, { sign: true })}`;
+
+  const body = html`
+    <div class="row-main">
+      <span class="row-title">${title}</span>
+      <span class="row-meta">${dateStr}${refPart}</span>
+      <span class="row-meta">
+        Ledger ${formatKES(m.expected_minor)} → Reported ${formatKES(m.reported_minor)} (${badgeText})
+      </span>
+      <span class="row-meta">
+        <strong>Issue:</strong> ${m.reason || "Balance mismatch"}
+      </span>
+      <span class="row-meta">
+        <strong>Fix:</strong> ${m.fix_hint || "Sync balance or import statement PDF."}
+      </span>
+    </div>
+    ${m.transaction_id ? html`<span class="row-action" aria-hidden="true">${icon("chevron-right")}</span>` : ""}
+  `;
+
+  if (m.transaction_id) {
+    return html`
+      <li class="row" data-tx-id="${m.transaction_id}" style="cursor:pointer;">
+        ${body}
+      </li>
+    `;
+  }
+  return html`<li class="row">${body}</li>`;
+}
+
 function reconciliationCard(reconcileData) {
   const flagged = (reconcileData?.providers || []).filter(
     (p) => Array.isArray(p.mismatches) && p.mismatches.length > 0,
   );
   if (flagged.length === 0) return "";
 
-  const rows = flagged.map((p) => {
-    const latest = p.mismatches[p.mismatches.length - 1];
-    const count = p.mismatches.length;
+  const providerSections = flagged.map((p) => {
+    const mismatches = p.mismatches;
+    const latest = mismatches[mismatches.length - 1];
+    const rootCount = mismatches.filter((m) => m.is_root_cause).length;
     const label = p.provider.toUpperCase();
     const delta = formatKES(latest.delta_minor, { sign: true });
     const reported = formatKES(latest.reported_minor);
 
     return html`
-      <li class="row">
-        <div class="row-main">
-          <span class="row-title">${label} · ${reported}</span>
-          <span class="row-meta">
-            ${count} ${count === 1 ? "mismatch" : "mismatches"} · latest delta ${delta}
-          </span>
+      <div class="stack" style="padding-top:var(--s-3);border-top:1px solid var(--line);">
+        <div class="row" style="padding:0;">
+          <div class="row-main">
+            <span class="row-title">${label} · Reported ${reported}</span>
+            <span class="row-meta">
+              ${mismatches.length} ${mismatches.length === 1 ? "mismatch" : "mismatches"} (${rootCount} root ${rootCount === 1 ? "cause" : "causes"}) · net delta ${delta}
+            </span>
+          </div>
+          <button
+            type="button"
+            class="chip-btn"
+            data-sync-account-id="${p.account_id}"
+            data-sync-provider="${label}"
+            data-sync-balance-minor="${latest.reported_minor}"
+          >
+            Sync balance
+          </button>
         </div>
-        <button
-          type="button"
-          class="chip-btn"
-          data-sync-account-id="${p.account_id}"
-          data-sync-provider="${label}"
-          data-sync-balance-minor="${latest.reported_minor}"
-        >
-          Sync balance
-        </button>
-      </li>
+
+        <ul class="rows" style="max-height:22rem;overflow-y:auto;padding-right:var(--s-1);">
+          ${mismatches.map(renderMismatchItem)}
+        </ul>
+      </div>
     `;
   });
 
@@ -67,11 +120,11 @@ function reconciliationCard(reconcileData) {
         <div>
           <p class="notice-title">Balance discrepancy detected</p>
           <p class="notice-body">
-            Your ledger differs from the latest reported balance—usually from starting mid-month, a missed SMS, or daily MMF yield. Sync to the reported balance or import a PDF statement to fill the gap.
+            Review every mismatch below to see where your ledger diverged, open any entry to inspect it, import a PDF statement to fill missing history, or sync directly to the latest reported balance.
           </p>
         </div>
 
-        <ul class="rows">${rows}</ul>
+        ${providerSections}
 
         <div class="chips">
           ${flagged.length > 1
@@ -173,6 +226,13 @@ export async function render(outlet, { signal } = {}) {
   const themeLabel = outlet.querySelector("#theme-state-label");
   const logoutBtn = outlet.querySelector("#account-logout-btn");
   const deleteBtn = outlet.querySelector("#account-delete-btn");
+
+  outlet.addEventListener("click", (event) => {
+    if (event.target.closest("button, a")) return;
+    const row = event.target.closest("[data-tx-id]");
+    if (!row) return;
+    location.hash = `#tx/${encodeURIComponent(row.dataset.txId)}`;
+  });
 
   async function syncProviderBalance(accountId, providerLabel, balanceMinor) {
     await api.post(`/accounts/${encodeURIComponent(accountId)}/balance`, {
