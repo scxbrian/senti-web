@@ -3,6 +3,7 @@ import { html, setHTML } from "../lib/dom.js";
 import { icon } from "../components/icon.js";
 import { notice } from "../components/notice.js";
 import { showToast } from "../components/toast.js";
+import { categoryTile } from "../lib/category-badge.js";
 
 export async function render(outlet, { signal }) {
   setHTML(
@@ -44,7 +45,7 @@ export async function render(outlet, { signal }) {
               ${items.map(
                 (c) => html`
                   <li class="row" data-cat-id="${c.id}">
-                    <span class="tile">${icon(c.kind === "income" ? "income" : "tag")}</span>
+                    ${categoryTile(c.name, c.kind)}
                     <div class="row-main">
                       <span class="row-title">${c.name}</span>
                       <span class="row-meta">Tap to view totals &amp; entries</span>

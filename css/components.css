@@ -40,6 +40,34 @@
   color: var(--ink);
 }
 
+.tile--circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+/* Dark-mode tinted circular category badges */
+.tile[data-cat-tone="olive"]   { background: #3f4a19; color: #d8ef7a; }
+.tile[data-cat-tone="green"]   { background: #1e4620; color: #9be79d; }
+.tile[data-cat-tone="emerald"] { background: #1a4326; color: #8be3a1; }
+.tile[data-cat-tone="amber"]   { background: #4a4314; color: #f2de6d; }
+.tile[data-cat-tone="teal"]    { background: #1b4332; color: #8ce4b8; }
+.tile[data-cat-tone="brown"]   { background: #4f3212; color: #f3bd79; }
+.tile[data-cat-tone="coral"]   { background: #542824; color: #f4a49c; }
+.tile[data-cat-tone="cyan"]    { background: #16444e; color: #8ad8ea; }
+.tile[data-cat-tone="purple"]  { background: #3e2d5c; color: #cbb6f7; }
+
+/* Crisp light-mode equivalents */
+:root[data-theme="light"] .tile[data-cat-tone="olive"]   { background: #eef4d4; color: #4c5c16; }
+:root[data-theme="light"] .tile[data-cat-tone="green"]   { background: #dcf3de; color: #1b5e20; }
+:root[data-theme="light"] .tile[data-cat-tone="emerald"] { background: #d8f2e0; color: #165b2b; }
+:root[data-theme="light"] .tile[data-cat-tone="amber"]   { background: #f9f2cf; color: #6d5e0e; }
+:root[data-theme="light"] .tile[data-cat-tone="teal"]    { background: #d9f3e8; color: #155c3e; }
+:root[data-theme="light"] .tile[data-cat-tone="brown"]   { background: #f8ead8; color: #754612; }
+:root[data-theme="light"] .tile[data-cat-tone="coral"]   { background: #fae2df; color: #822c24; }
+:root[data-theme="light"] .tile[data-cat-tone="cyan"]    { background: #d9f0f5; color: #135867; }
+:root[data-theme="light"] .tile[data-cat-tone="purple"]  { background: #ebe4f9; color: #4c317d; }
 /* ---------- Stat: icon tile + label, a number, and a delta underneath ---------- */
 
 .stat {
