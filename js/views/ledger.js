@@ -16,8 +16,6 @@ export const KINDS = [
   ["uncategorised", "Uncategorised"],
 ];
 
-const QUICK_SEARCHES = ["Pochi La Biashara", "Naivas", "Kenya Power", "Spotify"];
-
 export function buildQuery({ granularity, anchorDate, month, kind, q, category, offset }) {
   const hasSearch = Boolean((q && q.trim()) || (category && category.trim()));
   const gran = granularity || "month";
@@ -125,11 +123,6 @@ const shell = () => html`
     <div class="filters">
       <input id="ledger-search" class="input" type="search" placeholder="Search Spotify, Kenya Power, Naivas, Pochi, or phone…"
              aria-label="Search transactions" autocomplete="off">
-      <div id="ledger-quick" class="chips" role="group" aria-label="Quick search">
-        ${QUICK_SEARCHES.map(
-          (term) => html`<button type="button" class="chip-btn" data-quick-q="${term}">${term}</button>`,
-        )}
-      </div>
       <div class="chips" role="group" aria-label="Type">
         ${KINDS.map(
           ([value, label]) => html`<button type="button" class="chip-btn" data-kind="${value}"
@@ -152,7 +145,6 @@ export function render(outlet, { signal }) {
   const moreEl = outlet.querySelector("#ledger-more");
   const searchEl = outlet.querySelector("#ledger-search");
   const chips = [...outlet.querySelectorAll("[data-kind]")];
-  const quickBtns = [...outlet.querySelectorAll("[data-quick-q]")];
 
   const unmountStepper = mountPeriodStepper(stepperEl);
 
@@ -250,16 +242,6 @@ export function render(outlet, { signal }) {
     if (!row) return;
     location.hash = `#tx/${encodeURIComponent(row.dataset.txId)}`;
   });
-
-  quickBtns.forEach((btn) =>
-    btn.addEventListener("click", () => {
-      const term = btn.dataset.quickQ || "";
-      const next = filters.q.trim().toLowerCase() === term.toLowerCase() ? "" : term;
-      searchEl.value = next;
-      filters.q = next;
-      load(true);
-    }),
-  );
 
   chips.forEach((chip) =>
     chip.addEventListener("click", () => {

@@ -29,9 +29,11 @@
 }
 
 .topbar-controls {
-  order: 10;
-  flex: 1 0 100%;
+  order: 0;
+  flex: 0 0 auto;
+  margin-inline: auto;
   display: flex;
+  align-items: center;
   justify-content: center;
 }
 
