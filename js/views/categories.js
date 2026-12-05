@@ -4,27 +4,6 @@ import { icon } from "../components/icon.js";
 import { notice } from "../components/notice.js";
 import { showToast } from "../components/toast.js";
 
-const QUICK_SUGGESTIONS = {
-  income: [
-    "Client & Freelance",
-    "Business & Sales",
-    "Gifts & Family",
-    "Refunds & Reversals",
-    "Chama & Group Payouts",
-    "Allowances & Grants",
-    "Dividends & MMF",
-    "Consulting & Retainers",
-  ],
-  expense: [
-    "Subscriptions & Software",
-    "Personal Care",
-    "Education & Books",
-    "Charity & Giving",
-    "Debt & Loan Repayment",
-    "Travel & Trips",
-  ],
-};
-
 export async function render(outlet, { signal }) {
   setHTML(
     outlet,
@@ -48,7 +27,6 @@ export async function render(outlet, { signal }) {
   if (signal.aborted) return;
 
   const reload = () => render(outlet, { signal });
-  const existingNames = new Set(categories.map((c) => c.name.toLowerCase()));
 
   const expenseCats = categories.filter((c) => c.kind === "expense");
   const incomeCats = categories.filter((c) => c.kind === "income");
@@ -110,7 +88,6 @@ export async function render(outlet, { signal }) {
                 </select>
               </label>
             </div>
-            <div id="cat-suggestions" class="chips" aria-label="One-tap category ideas"></div>
             <button type="submit" id="create-cat-submit" class="btn btn-primary btn-block">Create category</button>
           </form>
           <p id="cat-err" class="form-error" role="alert" hidden></p>
@@ -132,28 +109,8 @@ export async function render(outlet, { signal }) {
   const form = outlet.querySelector("#create-cat-form");
   const nameInput = outlet.querySelector("#cat-name-input");
   const kindSelect = outlet.querySelector("#cat-kind-select");
-  const suggestionsEl = outlet.querySelector("#cat-suggestions");
   const errEl = outlet.querySelector("#cat-err");
   const submitBtn = outlet.querySelector("#create-cat-submit");
-
-  function renderSuggestions() {
-    const kind = kindSelect?.value || "expense";
-    const ideas = (QUICK_SUGGESTIONS[kind] || []).filter((s) => !existingNames.has(s.toLowerCase()));
-    if (!suggestionsEl) return;
-    if (ideas.length === 0) {
-      suggestionsEl.replaceChildren();
-      return;
-    }
-    setHTML(
-      suggestionsEl,
-      html`${ideas.map(
-        (label) => html`<button type="button" class="chip-btn" data-quick-add="${label}">+ ${label}</button>`,
-      )}`,
-    );
-  }
-
-  renderSuggestions();
-  kindSelect?.addEventListener("change", renderSuggestions);
 
   async function createCategory(name, kind) {
     errEl.hidden = true;
@@ -196,15 +153,7 @@ export async function render(outlet, { signal }) {
     }
   });
 
-  outlet.addEventListener("click", async (e) => {
-    const quickBtn = e.target.closest("[data-quick-add]");
-    if (quickBtn) {
-      const label = quickBtn.dataset.quickAdd;
-      const kind = kindSelect?.value || "expense";
-      if (label) await createCategory(label, kind);
-      return;
-    }
-
+  outlet.addEventListener("click", (e) => {
     const row = e.target.closest("[data-cat-id]");
     if (row) {
       location.hash = `#category/${encodeURIComponent(row.dataset.catId)}`;
