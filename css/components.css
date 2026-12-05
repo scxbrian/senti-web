@@ -2122,3 +2122,33 @@ body[data-view="onboarding"] .workspace {
 .cat-pick-row[data-already="true"] {
   opacity: 0.55;
 }
+
+.cat-right-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.cat-icon-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cat-icon-btn--primary {
+  background: var(--ink-1);
+  color: var(--surface-1);
+}
+
+.cat-icon-btn--danger {
+  color: var(--neg-ink);
+}

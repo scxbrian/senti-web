@@ -2,6 +2,7 @@ import { api, isAbort } from "../api/client.js";
 import { html, setHTML } from "../lib/dom.js";
 import { formatKES } from "../lib/money.js";
 import { formatDayLong, formatRange } from "../lib/dates.js";
+import { icon } from "../components/icon.js";
 import { errorNotice, notice } from "../components/notice.js";
 import { transactionRow } from "../components/transaction-row.js";
 import { showToast } from "../components/toast.js";
@@ -19,7 +20,6 @@ function groupByDay(rows) {
 }
 
 function defaultSearchHint(catName) {
-  // e.g. "Shop - Said Issa" -> "Said Issa"
   const parts = String(catName || "").split(/\s+[-–—]\s+/);
   return (parts.length > 1 ? parts[parts.length - 1] : catName).trim();
 }
@@ -178,24 +178,6 @@ export async function render(outlet, { signal, params }) {
       });
     });
 
-    outlet.querySelector("#cat-pick-all")?.addEventListener("change", (e) => {
-      if (e.target.checked) {
-        selectable.forEach((r) => selectedIds.add(r.id));
-      } else {
-        selectable.forEach((r) => selectedIds.delete(r.id));
-      }
-      renderPickerBody();
-    });
-
-    container.querySelectorAll("[data-pick-id]").forEach((cb) =>
-      cb.addEventListener("change", () => {
-        const id = cb.dataset.pickId;
-        if (cb.checked) selectedIds.add(id);
-        else selectedIds.delete(id);
-        renderPickerBody();
-      }),
-    );
-
     outlet.querySelector("#cat-pick-apply")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       if (selectedIds.size === 0) return;
@@ -262,9 +244,25 @@ export async function render(outlet, { signal, params }) {
           ${isProtected
             ? ""
             : html`
-                <div class="chips">
-                  <button type="button" id="cat-rename-btn" class="chip-btn">Rename</button>
-                  <button type="button" id="cat-delete-btn" class="chip-btn">Delete</button>
+                <div class="cat-right-actions">
+                  <button
+                    type="button"
+                    id="cat-rename-btn"
+                    class="cat-icon-btn"
+                    aria-label="Rename category"
+                    title="Rename category"
+                  >
+                    ${icon("edit")}
+                  </button>
+                  <button
+                    type="button"
+                    id="cat-delete-btn"
+                    class="cat-icon-btn cat-icon-btn--danger"
+                    aria-label="Delete category"
+                    title="Delete category"
+                  >
+                    ${icon("trash")}
+                  </button>
                 </div>
               `}
         </header>
@@ -302,10 +300,16 @@ export async function render(outlet, { signal, params }) {
         <section class="card stack" aria-label="Category transactions">
           <div class="card-head">
             <h3 class="card-title">Transactions</h3>
-            <div class="chips">
+            <div class="cat-right-actions">
               <span class="eyebrow">${txs.length} shown</span>
-              <button type="button" id="cat-toggle-picker" class="btn btn-primary">
-                + Add entries
+              <button
+                type="button"
+                id="cat-toggle-picker"
+                class="cat-icon-btn cat-icon-btn--primary"
+                aria-label="Add entries to category"
+                title="Add entries"
+              >
+                ${icon("plus")}
               </button>
             </div>
           </div>
@@ -327,7 +331,7 @@ export async function render(outlet, { signal, params }) {
           ${txs.length === 0
             ? notice({
                 title: "No entries in this category yet",
-                body: "Tap + Add entries above to search and select transactions for this category.",
+                body: "Tap + above to search and select transactions for this category.",
               })
             : html`
                 <div>
@@ -353,7 +357,9 @@ export async function render(outlet, { signal, params }) {
   pickerToggleBtn?.addEventListener("click", () => {
     pickerOpen = !pickerOpen;
     pickerPanel.hidden = !pickerOpen;
-    pickerToggleBtn.textContent = pickerOpen ? "Close" : "+ Add entries";
+    setHTML(pickerToggleBtn, pickerOpen ? icon("close") : icon("plus"));
+    pickerToggleBtn.setAttribute("aria-label", pickerOpen ? "Close entry picker" : "Add entries to category");
+    pickerToggleBtn.title = pickerOpen ? "Close" : "Add entries";
     if (pickerOpen) {
       pickerSearchInput?.focus();
       runPickerSearch(pickerQuery);
