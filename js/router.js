@@ -16,6 +16,7 @@ export const routes = {
   categories: { title: "Categories",                 load: () => import("./views/categories.js") },
   category:   { title: "Category",    bare: true,    load: () => import("./views/category-detail.js") },
   account:    { title: "Account",                    load: () => import("./views/account.js") },
+  settings:   { title: "Settings",                   load: () => import("./views/settings.js") },
 };
 const DEFAULT_ROUTE = "overview";
 
