@@ -15,6 +15,7 @@ const STATEMENT_PROVIDERS = [
   { id: "auto", name: "Auto-detect", tag: "Smart match", keywords: "auto detect any" },
   { id: "mpesa", name: "Safaricom M-Pesa", tag: "Mobile money", keywords: "safaricom mpesa m-pesa till paybill" },
   { id: "coop", name: "Co-operative Bank", tag: "Bank", keywords: "co-op coop cooperative yea app bank" },
+  { id: "equity", name: "Equity Bank", tag: "Bank", keywords: "equity equitel eazzy bank" },
   { id: "etica", name: "Etica Capital MMF", tag: "MMF", keywords: "etica mmf wealth money market" },
 ];
 

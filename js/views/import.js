@@ -16,6 +16,7 @@ const FALLBACK_PROVIDERS = [
   { key: "mpesa", name: "Safaricom M-Pesa", category: "mobile_money" },
   { key: "etica", name: "Etica Capital MMF", category: "mmf" },
   { key: "coop", name: "Co-operative Bank", category: "bank" },
+  { key: "equity", name: "Equity Bank", category: "bank" },
 ];
 
 async function downscaleToDataUrl(file, maxDim = 960, quality = 0.78) {
