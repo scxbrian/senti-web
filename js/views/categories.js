@@ -4,8 +4,6 @@ import { icon } from "../components/icon.js";
 import { notice } from "../components/notice.js";
 import { showToast } from "../components/toast.js";
 
-const SYSTEM_PROTECTED = new Set(["Uncategorised", "Uncategorised Income", "Fees"]);
-
 const QUICK_SUGGESTIONS = {
   income: [
     "Client & Freelance",
@@ -65,40 +63,18 @@ export async function render(outlet, { signal }) {
         ? html`<p class="eyebrow">${emptyMsg}</p>`
         : html`
             <ul class="rows">
-              ${items.map((c) => {
-                const isProtected = SYSTEM_PROTECTED.has(c.name);
-                return html`
+              ${items.map(
+                (c) => html`
                   <li class="row" data-cat-id="${c.id}">
                     <span class="tile">${icon(c.kind === "income" ? "income" : "tag")}</span>
                     <div class="row-main">
                       <span class="row-title">${c.name}</span>
                       <span class="row-meta">Tap to view totals &amp; entries</span>
                     </div>
-                    <div class="chips">
-                      ${isProtected
-                        ? ""
-                        : html`
-                            <button
-                              type="button"
-                              class="chip-btn"
-                              data-rename-id="${c.id}"
-                              data-rename-name="${c.name}"
-                            >
-                              Rename
-                            </button>
-                            <button
-                              type="button"
-                              class="chip-btn"
-                              data-delete-id="${c.id}"
-                              data-delete-name="${c.name}"
-                            >
-                              Delete
-                            </button>
-                          `}
-                    </div>
+                    <span class="row-action" aria-hidden="true">${icon("chevron-right")}</span>
                   </li>
-                `;
-              })}
+                `,
+              )}
             </ul>
           `}
     </section>
@@ -226,39 +202,6 @@ export async function render(outlet, { signal }) {
       const label = quickBtn.dataset.quickAdd;
       const kind = kindSelect?.value || "expense";
       if (label) await createCategory(label, kind);
-      return;
-    }
-
-    const renameBtn = e.target.closest("[data-rename-id]");
-    if (renameBtn) {
-      e.stopPropagation();
-      const id = renameBtn.dataset.renameId;
-      const current = renameBtn.dataset.renameName || "";
-      const next = window.prompt("Rename category", current);
-      if (!next || !next.trim() || next.trim() === current) return;
-      try {
-        await api.patch(`/accounts/${id}`, { name: next.trim() });
-        showToast("Category renamed.");
-        await reload();
-      } catch (err) {
-        showToast(err?.message || "Could not rename category.");
-      }
-      return;
-    }
-
-    const delBtn = e.target.closest("[data-delete-id]");
-    if (delBtn) {
-      e.stopPropagation();
-      const id = delBtn.dataset.deleteId;
-      const name = delBtn.dataset.deleteName || "this category";
-      if (!window.confirm(`Delete "${name}"? Existing entries will move to Uncategorised.`)) return;
-      try {
-        await api.del(`/accounts/${id}`);
-        showToast(`Deleted "${name}".`);
-        await reload();
-      } catch (err) {
-        showToast(err?.message || "Could not delete category.");
-      }
       return;
     }
 

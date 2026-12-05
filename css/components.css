@@ -351,6 +351,13 @@
   font-weight: 600;
 }
 
+.row-action {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
 .amount {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
